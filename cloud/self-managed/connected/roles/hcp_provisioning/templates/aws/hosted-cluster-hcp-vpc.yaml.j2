@@ -61,7 +61,7 @@ spec:
         platform:
           aws:
             type: NLB
-  controllerAvailabilityPolicy: HighlyAvailable
+  controllerAvailabilityPolicy: {{ hcp_controller_availability_policy | default('HighlyAvailable') }}
   dns:
     baseDomain: {{ hcp_base_domains[hcp_suffix] }}
     privateZoneID: {{ hcp_private_zone_ids[hcp_suffix] }}
@@ -75,7 +75,7 @@ spec:
         type: PersistentVolume
     managementType: Managed
   channel: stable-{{ openshift_major_version }}
-  fips: false
+  fips: {{ fips_enabled | default(false) | bool | lower }}
   infraID: {{ openshift_cluster_name_suffix }}-{{ hcp_suffix }}
   infrastructureAvailabilityPolicy: HighlyAvailable
   issuerURL: {{ hcp_issuer_urls[hcp_suffix] }}

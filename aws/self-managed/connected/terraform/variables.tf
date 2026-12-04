@@ -58,6 +58,12 @@ variable "compute_replicas" {
   default     = 3
 }
 
+variable "control_plane_instance_type" {
+  description = "Instance type for OpenShift control plane (master) nodes. Empty uses the installer default (m6i.xlarge). For a compact cluster (compute_replicas = 0) the masters also run workloads, including hosted control planes."
+  type        = string
+  default     = ""
+}
+
 variable "control_plane_replicas" {
   description = "Number of OpenShift control plane (master) node replicas"
   type        = number

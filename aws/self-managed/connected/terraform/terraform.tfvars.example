@@ -18,6 +18,8 @@ aws_region = "ap-southeast-1"
 # compute_instance_type  = "m5.xlarge"
 # compute_replicas       = 3
 # control_plane_replicas = 3
+# control_plane_instance_type = "m6i.32xlarge"   # empty = installer default (m6i.xlarge)
+# Compact cluster: set compute_replicas = 0 so the masters run workloads.
 
 # ── FIPS ─────────────────────────────────────────────────────────────────────
 # Install the cluster in FIPS mode (bastion in FIPS mode, openshift-install-fips,

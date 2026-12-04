@@ -212,6 +212,23 @@ cat /proc/sys/crypto/fips_enabled                       # bastion: 1
 oc debug node/<node> -- cat /proc/sys/crypto/fips_enabled   # every node: 1
 ```
 
+### Compact FIPS hub with hosted clusters
+
+To run hosted control planes on the masters of a compact FIPS cluster (the
+layout of a HyperShift hub with schedulable masters), combine:
+
+```hcl
+fips                        = true
+compute_replicas            = 0               # compact: masters are schedulable
+control_plane_instance_type = "m6i.32xlarge"  # 128 vCPU, 2 sockets; needs EC2 vCPU quota
+hcp_cluster_suffixes        = ["hcp1", "hcp2"]
+```
+
+With `fips = true` the rendered HostedCluster manifests also carry
+`fips: true`. Their `controllerAvailabilityPolicy` defaults to
+`HighlyAvailable`; pass `-e hcp_controller_availability_policy=SingleReplica`
+to `deploy.sh` for one etcd and one kube-apiserver per hosted cluster.
+
 ---
 
 ## Variables Reference
@@ -246,6 +263,7 @@ oc debug node/<node> -- cat /proc/sys/crypto/fips_enabled   # every node: 1
 | `compute_instance_type` | `m5.xlarge` | Instance type for OCP compute nodes |
 | `compute_replicas` | `3` | Number of compute replicas |
 | `control_plane_replicas` | `3` | Number of control plane replicas |
+| `control_plane_instance_type` | `""` | Control plane instance type; empty uses the installer default (`m6i.xlarge`) |
 
 ### FIPS
 

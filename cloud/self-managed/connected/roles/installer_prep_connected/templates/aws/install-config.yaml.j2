@@ -16,7 +16,13 @@ controlPlane:
   architecture: amd64
   hyperthreading: Enabled
   name: master
+{% if control_plane_instance_type | default('') | length > 0 %}
+  platform:
+    aws:
+      type: {{ control_plane_instance_type }}
+{% else %}
   platform: {}
+{% endif %}
   replicas: {{ control_plane_replicas }}
 metadata:
   creationTimestamp: null

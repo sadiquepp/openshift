@@ -45,6 +45,7 @@ resource "local_file" "ansible_vars" {
       compute_instance_type                    = var.compute_instance_type
       compute_replicas                         = var.compute_replicas
       control_plane_replicas                   = var.control_plane_replicas
+      control_plane_instance_type              = var.control_plane_instance_type
       fips_enabled                             = var.fips
       hcp_cluster_suffixes                     = var.hcp_cluster_suffixes
       hcp_xacct_cluster_suffixes               = var.hcp_xacct_cluster_suffixes
