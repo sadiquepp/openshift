@@ -10,6 +10,13 @@ admin_username: ocpuser
 home_dir: "/home/{{ admin_username }}"
 cco_dir: "{{ home_dir }}/cco"
 
+# FIPS mode (set from terraform `fips` via ansible-vars.json). When true, the
+# bastion is switched to FIPS mode, the FIPS-capable installer is installed as
+# openshift-install-fips, and install-config gets `fips: true`.
+fips_enabled: false
+openshift_install_bin: "{{ 'openshift-install-fips' if (fips_enabled | bool) else 'openshift-install' }}"
+fips_installer_tarball: "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/{{ openshift_major_version }}.{{ openshift_minor_version }}/openshift-install-rhel9-amd64.tar.gz"
+
 common_packages:
   - tmux
   - tigervnc

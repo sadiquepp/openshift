@@ -64,6 +64,12 @@ variable "control_plane_replicas" {
   default     = 3
 }
 
+variable "fips" {
+  description = "Install the cluster in FIPS mode: puts the bastion in FIPS mode, uses the FIPS-capable installer (openshift-install-fips) and sets fips: true in install-config. FIPS cannot be enabled after install."
+  type        = bool
+  default     = false
+}
+
 # ── Bastion EC2 ───────────────────────────────────────────────────────────────
 
 variable "ssh_public_key" {

@@ -11,6 +11,10 @@
     delay: 5
     timeout: 300
 
+- name: Put the bastion in FIPS mode (required to install a FIPS cluster)
+  include_tasks: tasks/fips.yaml
+  when: fips_enabled | default(false) | bool
+
 - name: Install Required RPM Packages
   dnf:
     name: "{{ common_packages + cloud_extra_packages }}"
@@ -84,3 +88,7 @@
     mode: 0755
   loop: "{{ cli_binaries }}"
   become: yes
+
+- name: Install the FIPS-capable installer (openshift-install-fips)
+  include_tasks: tasks/fips-installer.yaml
+  when: fips_enabled | default(false) | bool

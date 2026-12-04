@@ -1,0 +1,28 @@
+---
+# The FIPS-capable installer ships as openshift-install-fips in the RHEL 9
+# installer tarball. installer_prep_connected calls it through
+# `openshift_install_bin` when fips_enabled is true.
+
+- name: Create the FIPS installer directory
+  file:
+    path: "{{ home_dir }}/fips-installer"
+    state: directory
+
+- name: Download the FIPS-capable installer tarball
+  get_url:
+    url: "{{ fips_installer_tarball }}"
+    dest: "{{ home_dir }}/openshift-install-rhel9-amd64.tar.gz"
+
+- name: Unarchive the FIPS-capable installer
+  unarchive:
+    src: "{{ home_dir }}/openshift-install-rhel9-amd64.tar.gz"
+    dest: "{{ home_dir }}/fips-installer/"
+    remote_src: yes
+
+- name: Copy openshift-install-fips to /usr/bin
+  copy:
+    src: "{{ home_dir }}/fips-installer/openshift-install-fips"
+    dest: /usr/bin/openshift-install-fips
+    remote_src: yes
+    mode: 0755
+  become: yes

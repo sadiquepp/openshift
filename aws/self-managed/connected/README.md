@@ -183,6 +183,35 @@ To destroy:
   --log-level=debug
 ```
 
+### FIPS clusters
+
+To install the cluster in FIPS mode, set `fips = true` in `terraform.tfvars`
+before running `deploy.sh`. FIPS must be chosen at install time; it cannot be
+enabled on an existing cluster.
+
+With `fips = true`, the setup:
+
+- switches the bastion to FIPS mode (`fips-mode-setup --enable`, then a reboot),
+  because OpenShift requires the installer to run on a RHEL 9 host in FIPS mode;
+- downloads the FIPS-capable installer (`openshift-install-rhel9-amd64.tar.gz`)
+  and installs it as `/usr/bin/openshift-install-fips`;
+- adds `fips: true` to both install-configs and generates the manifests with
+  `openshift-install-fips`.
+
+Install and destroy with the FIPS binary:
+
+```bash
+openshift-install-fips create cluster --dir ~/install-dir --log-level=debug
+openshift-install-fips destroy cluster --dir ~/install-dir --log-level=debug
+```
+
+Check after installation:
+
+```bash
+cat /proc/sys/crypto/fips_enabled                       # bastion: 1
+oc debug node/<node> -- cat /proc/sys/crypto/fips_enabled   # every node: 1
+```
+
 ---
 
 ## Variables Reference
@@ -217,6 +246,12 @@ To destroy:
 | `compute_instance_type` | `m5.xlarge` | Instance type for OCP compute nodes |
 | `compute_replicas` | `3` | Number of compute replicas |
 | `control_plane_replicas` | `3` | Number of control plane replicas |
+
+### FIPS
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `fips` | `false` | Install the cluster in FIPS mode. See [FIPS clusters](#fips-clusters) |
 
 ### Bastion EC2
 

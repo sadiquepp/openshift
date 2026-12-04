@@ -1,6 +1,9 @@
 apiVersion: v1
 baseDomain: {{ openshift_base_domain }}
 credentialsMode: Manual
+{% if fips_enabled | default(false) | bool %}
+fips: true
+{% endif %}
 compute:
 - architecture: amd64
   hyperthreading: Enabled

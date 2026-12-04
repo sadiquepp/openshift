@@ -65,7 +65,7 @@
 
 - name: Generate Manifests
   shell: |
-    openshift-install create manifests --dir {{ home_dir }}/{{ item.dir }}
+    {{ openshift_install_bin }} create manifests --dir {{ home_dir }}/{{ item.dir }}
   loop:
     - { dir: install-dir }
     - { dir: install-dir-public }

@@ -8,7 +8,7 @@
 - name: Extract the list of CredentialsRequest objects from the release image
   shell: |
     cd {{ cco_dir }}
-    RELEASE_IMAGE=$(openshift-install version | awk '/release image/ {print $3}')
+    RELEASE_IMAGE=$({{ openshift_install_bin }} version | awk '/release image/ {print $3}')
     oc adm release extract -a {{ home_dir }}/pull-secret.txt \
       --credentials-requests \
       --cloud=aws \

@@ -1,0 +1,32 @@
+---
+# Put the bastion in FIPS mode. OpenShift requires the installer to run on a
+# RHEL 9 host in FIPS mode, with the FIPS-capable installer binary, to install
+# a cluster with `fips: true`. Idempotent: skips the reboot if already enabled.
+
+- name: Ensure fips-mode-setup is available
+  dnf:
+    name: crypto-policies-scripts
+    state: present
+  become: true
+
+- name: Read the kernel FIPS state
+  command: cat /proc/sys/crypto/fips_enabled
+  register: bastion_fips_state
+  changed_when: false
+
+- name: Enable FIPS mode
+  command: fips-mode-setup --enable
+  become: true
+  when: bastion_fips_state.stdout | trim != '1'
+
+- name: Reboot into FIPS mode
+  reboot:
+    reboot_timeout: 900
+  become: true
+  when: bastion_fips_state.stdout | trim != '1'
+
+- name: Verify FIPS mode is enabled
+  command: fips-mode-setup --check
+  register: bastion_fips_check
+  changed_when: false
+  failed_when: "'FIPS mode is enabled' not in bastion_fips_check.stdout"

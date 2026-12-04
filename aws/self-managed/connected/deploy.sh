@@ -109,6 +109,14 @@ ansible-playbook \
 
 SSH_KEY="$(terraform -chdir="$TF_DIR" output -raw ssh_private_key_path 2>/dev/null || echo '~/.ssh/id_rsa')"
 
+# FIPS clusters must be installed with the FIPS-capable installer.
+INSTALLER="./openshift-install"
+FIPS_NOTE=""
+if jq -e '.fips_enabled == true' "$TF_DIR/ansible-vars.json" >/dev/null 2>&1; then
+  INSTALLER="openshift-install-fips"
+  FIPS_NOTE="  FIPS mode: bastion is in FIPS mode; install-config has fips: true."
+fi
+
 echo ""
 echo "================================================================"
 echo "  Environment ready!"
@@ -117,16 +125,17 @@ echo "  Bastion: ssh -i $SSH_KEY ec2-user@$BASTION_IP"
 echo ""
 echo "  The bastion has: oc, openshift-install, rosa, ccoctl, terraform"
 echo "  and STS credentials prepared."
+[[ -n "$FIPS_NOTE" ]] && echo "$FIPS_NOTE"
 echo ""
 echo "  ── Deploy a cluster ──────────────────────────────────────────"
 echo ""
 echo "  IPI Private Cluster (Installer-Provisioned Infrastructure):"
 echo "    ssh ec2-user@$BASTION_IP"
-echo "    ./openshift-install create cluster --dir ~/install-dir --log-level=debug"
+echo "    $INSTALLER create cluster --dir ~/install-dir --log-level=debug"
 echo ""
 echo "  IPI Public Cluster (Installer-Provisioned Infrastructure):"
 echo "    Requires a public Route53 hosted zone for your base domain."
 echo "    See the README for setup instructions."
 echo "    ssh ec2-user@$BASTION_IP"
-echo "    ./openshift-install create cluster --dir ~/install-dir-public --log-level=debug"
+echo "    $INSTALLER create cluster --dir ~/install-dir-public --log-level=debug"
 echo "================================================================"

@@ -19,6 +19,11 @@ aws_region = "ap-southeast-1"
 # compute_replicas       = 3
 # control_plane_replicas = 3
 
+# ── FIPS ─────────────────────────────────────────────────────────────────────
+# Install the cluster in FIPS mode (bastion in FIPS mode, openshift-install-fips,
+# fips: true in install-config). Cannot be changed after the cluster is installed.
+# fips = true
+
 # ── Self-Managed HCP Operator Roles (same account) ────────────────────────────
 # Clusters listed here deploy into the management account's VPC.
 # Each entry creates an OIDC provider + 7 roles in the management account.
