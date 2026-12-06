@@ -129,9 +129,13 @@ spec:
   - service: Ignition
     servicePublishingStrategy:
       type: Route
+      route:
+        hostname: ignition-{{ openshift_cluster_name_suffix }}-{{ pl }}.{{ hcp_base_domains[hcp_suffix] }}
   - service: Konnectivity
     servicePublishingStrategy:
       type: Route
+      route:
+        hostname: konnectivity-{{ openshift_cluster_name_suffix }}-{{ pl }}.{{ hcp_base_domains[hcp_suffix] }}
   - service: OAuthServer
     servicePublishingStrategy:
       type: Route
