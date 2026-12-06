@@ -576,19 +576,67 @@ clusters. Re-run Ansible to render the new manifests on the bastion.
 
 ### Deploy an HCP Cluster
 
-After the environment is set up, SSH into the bastion and apply the operator
-secrets first, then the cluster manifest.
+The automation does not install the HyperShift operator. Install the
+multicluster engine (MCE) first: it creates the `local-cluster` namespace the
+operator secrets go into, and its `hypershift-addon` installs and configures
+the HyperShift operator from those secrets. Then apply the secrets, then the
+cluster manifests.
 
 ```bash
 ssh ec2-user@$BASTION_IP
 
 export KUBECONFIG=~/install-dir-public/auth/kubeconfig
 
-# 1. Create the OIDC S3 credentials secret (required for all HCP clusters)
-oc apply -f ~/hypershift-oidc-s3-secret.yaml
+# 1. Install MCE (once per management cluster)
+CH=$(oc get packagemanifest multicluster-engine -n openshift-marketplace \
+       -o jsonpath='{.status.defaultChannel}')
+oc create namespace multicluster-engine
+oc apply -f - <<EOF
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: multicluster-engine
+  namespace: multicluster-engine
+spec:
+  targetNamespaces:
+  - multicluster-engine
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: multicluster-engine
+  namespace: multicluster-engine
+spec:
+  channel: $CH
+  name: multicluster-engine
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+EOF
+oc get csv -n multicluster-engine -w                   # wait for Succeeded
 
-# 2. Create the PrivateLink credentials secret (required for pvt and pvtpl HCP clusters)
-oc apply -f ~/hypershift-privatelink-secret.yaml
+oc apply -f - <<EOF
+apiVersion: multicluster.openshift.io/v1
+kind: MultiClusterEngine
+metadata:
+  name: multiclusterengine
+spec: {}
+EOF
+oc get multiclusterengine multiclusterengine -w        # wait for Available
+oc get managedcluster local-cluster                    # created by MCE
+oc get managedclusteraddon hypershift-addon -n local-cluster
+
+# 2. Create the HyperShift operator secrets in local-cluster (once; shared by
+#    all HCP clusters). One file holds all three:
+#      hypershift-operator-oidc-provider-s3-credentials  OIDC S3 bucket (all clusters)
+#      hypershift-operator-private-link-credentials      PrivateLink (pvt and pvtpl clusters)
+#      hypershift-operator-external-dns-credentials      external DNS
+oc apply -f ~/hypershift-secrets.yaml
+
+# The add-on (re)installs the operator once the secrets exist; check it picked them up
+oc get pods -n hypershift
+oc get deployment operator -n hypershift \
+  -o jsonpath='{.spec.template.spec.containers[0].args}' | tr ',' '\n' \
+  | grep -E 'oidc-storage-provider|private-platform|external-dns'
 
 # 3. Deploy an HCP cluster (pick ONE manifest per cluster suffix):
 #
@@ -608,9 +656,16 @@ oc get hostedcluster -n <prefix>-hcp1-pvt -w    # private
 oc get hostedcluster -n <prefix>-hcp1-pvtpl -w  # public+private
 ```
 
-> **Note:** The OIDC S3 and PrivateLink secrets are created once in the
-> `local-cluster` namespace. They are shared by all HCP clusters and do not
-> need to be re-applied when adding more clusters.
+> **Note:** The operator secrets are created once in the `local-cluster`
+> namespace. They are shared by all HCP clusters and do not need to be
+> re-applied when adding more clusters. The PrivateLink and external DNS
+> credentials are IAM access keys Terraform creates when HCP is enabled.
+>
+> Use the rendered manifests rather than `~/create-self-managed-hcp.sh` for
+> these clusters: the manifests carry the Terraform-created IAM roles, OIDC
+> issuer and zones, `fips` from `fips = true`, and the
+> `hcp_controller_availability_policy` setting, while the script creates its
+> own IAM role and always uses `HighlyAvailable`.
 >
 > All three variants can coexist simultaneously -- each has its own namespace,
 > infraID, and Route53 zones while reusing the same IAM roles, OIDC provider,
@@ -657,8 +712,7 @@ Ansible renders the following files on the bastion:
 
 | File | VPC | endpointAccess |
 |------|-----|----------------|
-| `~/hypershift-oidc-s3-secret.yaml` | -- | OIDC S3 bucket credentials (shared, apply once) |
-| `~/hypershift-privatelink-secret.yaml` | -- | PrivateLink IAM credentials (shared, apply once) |
+| `~/hypershift-secrets.yaml` | -- | HyperShift operator secrets in `local-cluster`: OIDC S3 bucket, PrivateLink and external DNS credentials (shared, apply once after MCE) |
 | `~/hosted-cluster-<suffix>.yaml` | Connected | Public |
 | `~/hosted-cluster-<suffix>-pvt.yaml` | Connected | Private |
 | `~/hosted-cluster-<suffix>-pvtpl.yaml` | Connected | PublicAndPrivate |
