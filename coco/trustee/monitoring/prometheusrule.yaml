@@ -1,0 +1,60 @@
+# Alerts on the KBS metrics scraped by podmonitor.yaml.
+#
+# kbs_attestation_failures_total carries a tee_type label, so the series does
+# not exist until the first failure. increase() needs two samples, so on its
+# own it would miss that first failure; the "unless ... offset" term catches a
+# series that has just appeared.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kbs
+  namespace: trustee-operator-system
+spec:
+  groups:
+  - name: trustee-kbs
+    rules:
+    - alert: KbsDown
+      expr: absent(up{job="trustee-operator-system/kbs"} == 1)
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: KBS is not being scraped or is down
+        description: >-
+          No healthy KBS target for 5 minutes. Confidential pods that need
+          secrets from Trustee cannot start while KBS is unavailable.
+
+    - alert: KbsAttestationFailures
+      expr: |
+        increase(kbs_attestation_failures_total[10m]) > 0
+        or
+        (kbs_attestation_failures_total unless kbs_attestation_failures_total offset 10m)
+      labels:
+        severity: warning
+      annotations:
+        summary: Attestation failures on KBS ({{ $labels.tee_type }})
+        description: >-
+          Evidence did not match the reference values or the attestation
+          policy. Either an attack, or a node whose firmware changed without
+          its VCEK certificate or reference values being updated.
+
+    - alert: KbsResourcePolicyViolations
+      expr: increase(kbs_policy_violations_total[10m]) > 0
+      labels:
+        severity: warning
+      annotations:
+        summary: KBS refused a secret under the resource policy
+        description: >-
+          An attested workload asked for a secret the resource policy does
+          not allow it.
+
+    - alert: KbsAuthErrors
+      expr: increase(kbs_auth_errors_total[10m]) > 0
+      labels:
+        severity: warning
+      annotations:
+        summary: KBS auth handshakes are failing
+        description: >-
+          Malformed requests or a protocol version mismatch between the guest
+          (kata-containers) and KBS, e.g. after an OCP z-stream upgrade that
+          moved kata but not Trustee.

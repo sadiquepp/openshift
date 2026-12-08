@@ -1,0 +1,69 @@
+# Monitoring Trustee (KBS) with OpenShift
+
+KBS serves Prometheus metrics at `/metrics` on its API port (8080), unauthenticated and always on. These manifests scrape it with OpenShift user workload monitoring and alert on the security-relevant counters.
+
+The PodMonitor was tested on OCP 4.22.18 with the Red Hat build of Trustee, KBS deployed from a `TrusteeConfig` with `profileType: Permissive`. The PrometheusRule has not been run on a cluster yet.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `podmonitor.yaml` | Tells the user workload Prometheus to scrape the KBS pods (`app: kbs`, port `kbs`) |
+| `prometheusrule.yaml` | Four alerts: KBS down, attestation failures, resource policy violations, auth errors |
+
+## Steps
+
+1. Check the namespace is not claimed by platform monitoring. This should print nothing:
+   ```bash
+   oc get ns trustee-operator-system --show-labels | grep -o 'openshift.io/cluster-monitoring=[a-z]*'
+   ```
+   If it prints `=true`, user workload monitoring ignores the namespace; the platform Prometheus picks up the PodMonitor instead and needs a Role and RoleBinding for `prometheus-k8s` to read pods there.
+
+2. Turn on user workload monitoring, once per cluster. If `cluster-monitoring-config` already exists, add `enableUserWorkload: true` to its `config.yaml` instead:
+   ```bash
+   oc create configmap cluster-monitoring-config -n openshift-monitoring \
+     --from-literal=config.yaml='enableUserWorkload: true'
+   oc -n openshift-user-workload-monitoring get pods   # wait for prometheus-user-workload-* Running
+   ```
+
+3. Apply the manifests:
+   ```bash
+   oc apply -f podmonitor.yaml -f prometheusrule.yaml
+   ```
+
+4. Check, in the console:
+   - **Observe → Targets**, filter on `trustee-operator-system`: the `kbs` target shows Up.
+   - **Observe → Metrics**: `kbs_auth_requests_total` returns a value.
+   - **Observe → Alerting → Alerting rules**, filter on `kbs`: the four rules are listed.
+
+## Test an alert
+
+A request with an old protocol version is rejected and counts as an auth error, so it fires `KbsAuthErrors` without a confidential VM:
+
+```bash
+oc -n trustee-operator-system port-forward svc/kbs-service 8080:8080 &
+curl -s -X POST localhost:8080/kbs/v0/auth -H 'content-type: application/json' \
+  -d '{"version":"0.0.1","tee":"snp","extra-params":""}'
+```
+
+Within a scrape interval or two `kbs_auth_errors_total` goes up and the alert shows as Firing under Observe → Alerting. It clears about 10 minutes later.
+
+## Metrics
+
+| Area | Metrics |
+|---|---|
+| Auth handshake | `kbs_auth_requests_total`, `kbs_auth_successes_total`, `kbs_auth_errors_total` |
+| Attestation | `kbs_attestation_requests_total`, `kbs_attestation_successes_total`\*, `kbs_attestation_failures_total`\*, `kbs_attestation_errors_total` |
+| Resource policy | `kbs_policy_evaluations_total`, `kbs_policy_approvals_total`, `kbs_policy_violations_total`, `kbs_policy_errors_total` |
+| Secrets | `kbs_resource_reads_total`\*, `kbs_resource_writes_total`\*, `kbs_resource_deletes_total`\* |
+| HTTP | `kbs_http_requests_total`, `kbs_http_request_duration_seconds`, `kbs_http_request_size_bytes`, `kbs_http_response_size_bytes`, `kbs_http_active_connections` |
+| Build | `kbs_build_info` |
+
+\* Labelled (`tee_type` or `resource_path`): the series only appears after its first event, so a query on it returns nothing on a quiet cluster.
+
+The HTTP latency and size metrics are histograms, queried with a `_bucket`, `_sum` or `_count` suffix.
+
+## Caveats
+
+- `/metrics` needs no authentication, and the `resource_path` label reveals which secrets exist and how often they are read. The operator's `kbs-allow-ingress` NetworkPolicy allows port 8080 from any client; if you narrow it, keep `openshift-user-workload-monitoring` allowed.
+- The metrics carry no caller identity. They show that a secret was read, not which workload read it.

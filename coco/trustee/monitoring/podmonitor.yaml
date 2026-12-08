@@ -1,0 +1,18 @@
+# Scrape the KBS /metrics endpoint with OpenShift user workload monitoring.
+# A PodMonitor rather than a ServiceMonitor: the operator creates kbs-service
+# without labels, but the KBS pods carry app: kbs and name their port "kbs".
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: kbs
+  namespace: trustee-operator-system
+spec:
+  selector:
+    matchLabels:
+      app: kbs
+  podMetricsEndpoints:
+  - port: kbs
+    path: /metrics
+    # http matches the Permissive profile. With Restricted, KBS serves https:
+    # set scheme: https and add a tlsConfig.
+    scheme: http
