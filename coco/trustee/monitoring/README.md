@@ -33,7 +33,10 @@ The PodMonitor was tested on OCP 4.22.18 with the Red Hat build of Trustee, KBS 
 
 4. Check, in the console:
    - **Observe → Targets**, filter on `trustee-operator-system`: the `kbs` target shows Up.
-   - **Observe → Metrics**: `kbs_auth_requests_total` returns a value.
+   - **Observe → Metrics**: `kbs_auth_requests_total` returns a value. To see every KBS metric at once, without the histogram buckets:
+     ```
+     {__name__=~"kbs_.+", __name__!~".+_bucket"}
+     ```
    - **Observe → Alerting → Alerting rules**, filter on `kbs`: the four rules are listed.
 
 ## Test an alert
