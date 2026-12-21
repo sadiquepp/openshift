@@ -510,7 +510,7 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | 1.3 No affinity | No CVM | 2026-12-21 | Pass: 10 of 20 failed. Per pod since start 7 and 4 (11, 1 of them from 1.2); 5m increase read 10.77 | None | 10 of 20 errors, both pods hit |
 | 1.3b One connection | No CVM | 2026-12-21 | Pass: 0 errors in 5 runs of 20; every line printed 2 (connection reused, cookie sent) | None | No affinity needed while the connection is kept |
 | 1.4 ClientIP affinity | No CVM |  |  |  | Reverted by operator? |
-| 1.5 Fail over | No CVM |  |  |  | Failed requests, seconds |
+| 1.5 Fail over | No CVM | 2026-12-21 | Pass: every request 200, no stalls, while both original replicas were deleted one after the other | None | 0 failed requests. Operator pod showed 448 restarts in 6d18h: to investigate |
 | 1.7 Attest via 2 replicas | CVM |  |  |  |  |
 | N1 Pod delete | No CVM |  |  |  | Recovery seconds |
 | N1b Container restart | No CVM |  |  |  | Session kept? |
