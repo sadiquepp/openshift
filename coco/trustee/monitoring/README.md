@@ -28,11 +28,17 @@ The HTTP latency and size metrics are histograms, queried with a `_bucket`, `_su
 
 ## Steps
 
-1. Check the namespace is not claimed by platform monitoring. This should print nothing:
+1. Check the namespace is not claimed by platform monitoring. User workload monitoring skips any namespace labelled `openshift.io/cluster-monitoring=true`, so the label must be absent:
    ```bash
    oc get ns trustee-operator-system --show-labels | grep -o 'openshift.io/cluster-monitoring=[a-z]*'
    ```
-   If it prints `=true`, user workload monitoring ignores the namespace; the platform Prometheus picks up the PodMonitor instead and needs a Role and RoleBinding for `prometheus-k8s` to read pods there.
+   - **No output:** the label is not set. This is the expected result; go to step 2. It does not depend on user workload monitoring being on yet.
+   - **`openshift.io/cluster-monitoring=true`:** the namespace belongs to platform monitoring, and user workload monitoring will not scrape it. Remove the label, then go to step 2:
+     ```bash
+     oc label ns trustee-operator-system openshift.io/cluster-monitoring-
+     ```
+     To keep the label instead, skip user workload monitoring: the platform Prometheus picks up the PodMonitor, but needs a Role and RoleBinding that let `prometheus-k8s` in `openshift-monitoring` get, list and watch pods in `trustee-operator-system`.
+   - **`openshift.io/cluster-monitoring=false`:** same as no output; go to step 2.
 
 2. Turn on user workload monitoring, once per cluster. If `cluster-monitoring-config` already exists, add `enableUserWorkload: true` to its `config.yaml` instead:
    ```bash
