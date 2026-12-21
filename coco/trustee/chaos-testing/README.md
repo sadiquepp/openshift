@@ -338,12 +338,15 @@ Pass if: the secret comes back. Record that the key changed, and treat this secr
 
    ```bash
    date; oc delete kbsconfig $KC -n $NS
-   oc get kbsconfig,deploy,svc,pod -n $NS -w
+   oc get pod -n $NS -l app=kbs -w    # one type per watch; Ctrl-C once the new pod is Ready
    ```
 3. Once KBS is Ready again, check the marker:
 
    ```bash
    oc get kbsconfig $KC -n $NS -o jsonpath='{.spec.KbsEnvVars}{"\n"}'
+   # outage = Ready time minus the delete time printed in step 2
+   oc get kbsconfig,deploy,svc -n $NS -o custom-columns=KIND:.kind,NAME:.metadata.name,CREATED:.metadata.creationTimestamp
+   oc get pod -n $NS -l app=kbs -o jsonpath='{.items[0].status.conditions[?(@.type=="Ready")].lastTransitionTime}{"\n"}'
    ```
 
 Expected: `TrusteeConfig` recreates the KbsConfig. The Deployment and Service belong to the KbsConfig, so they are deleted and recreated too, which means a short outage. The marker is gone, because the new KbsConfig is built from `TrusteeConfig` alone.
@@ -523,7 +526,7 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | N1b Container restart | No CVM | 2026-12-21 | Pass: after `kill 1` the restarted kbs container found the old session; attestation errors stayed 0 (TokenNotFound, session not attested) | None | Session kept: tmpfs emptyDir outlives the container, not the pod. First try void: port 18080 held by a leftover port-forward and $AUTH empty |
 | N2 ConfigMap delete | No CVM | 2026-12-21 | Pass: `trusteeconfig-resource-policy` recreated within 30 s; data hash identical before and after (b4e8bc41…). KBS rolled out to a new ReplicaSet at 14:04:00Z | None | Content kept, as the policy was the operator default. Pod template annotation `configmap-versions` changed resource-policy 40949 to 60920, so KBS restarted and sessions were lost. Not tested: a hand-edited policy |
 | N3 Auth secret delete | No CVM | 2026-12-21 | Pass: `trusteeconfig-auth-secret` recreated within 30 s with a new key pair (hash 1abbbc8a… to c7866973…) | None | Key changed. KBS did not roll (no new ReplicaSet; the secret is not in the `secret-versions` annotation), so the running KBS likely keeps the old public key until its next rollout. To rotate on purpose, edit the secret and run `oc rollout restart` |
-| N4 KbsConfig delete | No CVM |  |  |  | Marker kept? |
+| N4 KbsConfig delete | No CVM | 2026-12-21 | Pass: KbsConfig recreated from TrusteeConfig and KBS back on its own (new pod Ready within 27 s of the check). Finding: CHAOS\_MARKER lost; `KbsEnvVars` reset to `{"RUST_LOG":"debug"}` | None | Marker lost: hand-made KbsConfig settings (replicas, env, `kbsLocalCertCacheSpec`) must live in Git. Outage seconds not yet measured. Watch step fixed: `oc get -w` takes one type |
 | N5 Operator delete | No CVM |  |  |  |  |
 | N6 Scale to 0 | No CVM |  |  |  | Alert routed? |
 | N7 Node drain | No CVM |  |  |  | Outage seconds |
