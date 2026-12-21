@@ -128,9 +128,15 @@ for i in $(seq 1 20); do
 done'
 ```
 
-Then query `sum(increase(kbs_attestation_errors_total[5m]))` in Observe → Metrics.
+Read the per-pod error counters in Observe → Metrics just before the loop and again just after:
 
-Expected: roughly half of the 20 handshakes, about 10, show up as errors. That many real attestations would fail at random, since a CVM needs auth, attest and resource requests to reach the same pod.
+```
+sum by (pod) (kbs_attestation_errors_total)
+```
+
+The difference per pod is the exact error count. `sum(increase(kbs_attestation_errors_total[5m]))` gives a quick total without a before reading, but it extrapolates over the window, so it shows a decimal such as 10.77.
+
+Expected: roughly half of the 20 handshakes, about 10, show up as errors, spread across both pods. That many real attestations would fail at random, since a CVM needs auth, attest and resource requests to reach the same pod. A reading with no before value also counts earlier errors, such as the one from 1.2.
 
 ### 1.4 Turn on session affinity and repeat (No CVM)
 
@@ -138,9 +144,9 @@ Expected: roughly half of the 20 handshakes, about 10, show up as errors. That m
 oc patch svc kbs-service -n $NS -p '{"spec":{"sessionAffinity":"ClientIP"}}'
 ```
 
-Re-run the loop from 1.3 and the query.
+Re-run the loop from 1.3, reading `sum by (pod) (kbs_attestation_errors_total)` before and after.
 
-Expected: no new errors. Then wait two minutes and check the operator has not reverted the change:
+Expected: neither pod’s count changes, so no new errors. Then wait two minutes and check the operator has not reverted the change:
 
 ```bash
 oc get svc kbs-service -n $NS -o jsonpath='{.spec.sessionAffinity}{"\n"}'
@@ -481,7 +487,7 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | --- | --- | --- | --- | --- | --- |
 | 1.1 Scale to 2 | No CVM |  |  |  | Same node? |
 | 1.2 Session in one pod | No CVM | 2026-12-21 | Pass: pod B errors 0 → 1, pod A 0 → 0; both TokenNotFound | None | First run void: $AUTH was empty. KBS log: session storage LocalFs |
-| 1.3 No affinity | No CVM |  |  |  | Errors out of 20 |
+| 1.3 No affinity | No CVM | 2026-12-21 | Pass: 10 of 20 failed. Per pod since start 7 and 4 (11, 1 of them from 1.2); 5m increase read 10.77 | None | 10 of 20 errors, both pods hit |
 | 1.4 ClientIP affinity | No CVM |  |  |  | Reverted by operator? |
 | 1.5 Fail over | No CVM |  |  |  | Failed requests, seconds |
 | 1.7 Attest via 2 replicas | CVM |  |  |  |  |
