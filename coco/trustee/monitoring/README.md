@@ -49,6 +49,21 @@ The PodMonitor was tested on OCP 4.22.18 with the Red Hat build of Trustee, KBS 
 
 `KbsDown` matches the scrape job by name, `job="trustee-operator-system/kbs"` (PodMonitor namespace/name). If you rename or move the PodMonitor, update the rule too, or `KbsDown` fires permanently.
 
+## Metrics
+
+| Area | Metrics |
+|---|---|
+| Auth handshake | `kbs_auth_requests_total`, `kbs_auth_successes_total`, `kbs_auth_errors_total` |
+| Attestation | `kbs_attestation_requests_total`, `kbs_attestation_successes_total`\*, `kbs_attestation_failures_total`\*, `kbs_attestation_errors_total` |
+| Resource policy | `kbs_policy_evaluations_total`, `kbs_policy_approvals_total`, `kbs_policy_violations_total`, `kbs_policy_errors_total` |
+| Secrets | `kbs_resource_reads_total`\*, `kbs_resource_writes_total`\*, `kbs_resource_deletes_total`\* |
+| HTTP | `kbs_http_requests_total`, `kbs_http_request_duration_seconds`, `kbs_http_request_size_bytes`, `kbs_http_response_size_bytes`, `kbs_http_active_connections` |
+| Build | `kbs_build_info` |
+
+\* Labelled (`tee_type` or `resource_path`): the series only appears after its first event, so a query on it returns nothing on a quiet cluster.
+
+The HTTP latency and size metrics are histograms, queried with a `_bucket`, `_sum` or `_count` suffix.
+
 ## Test the alerts
 
 Three of the four alerts can be fired without a confidential VM. Run these from a machine logged in to the cluster:
@@ -128,21 +143,6 @@ Expected:
 ### 4. KbsResourcePolicyViolations
 
 This counter only moves after a valid attestation token is checked against the resource policy, and a valid token needs real SEV-SNP evidence. Test it from a confidential VM that requests a secret the policy refuses. With the Permissive profile the policy allows everything, so use a Restricted profile or a custom resource policy for this test.
-
-## Metrics
-
-| Area | Metrics |
-|---|---|
-| Auth handshake | `kbs_auth_requests_total`, `kbs_auth_successes_total`, `kbs_auth_errors_total` |
-| Attestation | `kbs_attestation_requests_total`, `kbs_attestation_successes_total`\*, `kbs_attestation_failures_total`\*, `kbs_attestation_errors_total` |
-| Resource policy | `kbs_policy_evaluations_total`, `kbs_policy_approvals_total`, `kbs_policy_violations_total`, `kbs_policy_errors_total` |
-| Secrets | `kbs_resource_reads_total`\*, `kbs_resource_writes_total`\*, `kbs_resource_deletes_total`\* |
-| HTTP | `kbs_http_requests_total`, `kbs_http_request_duration_seconds`, `kbs_http_request_size_bytes`, `kbs_http_response_size_bytes`, `kbs_http_active_connections` |
-| Build | `kbs_build_info` |
-
-\* Labelled (`tee_type` or `resource_path`): the series only appears after its first event, so a query on it returns nothing on a quiet cluster.
-
-The HTTP latency and size metrics are histograms, queried with a `_bucket`, `_sum` or `_count` suffix.
 
 ## Caveats
 
