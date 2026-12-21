@@ -11,6 +11,21 @@ The PodMonitor was tested on OCP 4.22.18 with the Red Hat build of Trustee, KBS 
 | `podmonitor.yaml` | Tells the user workload Prometheus to scrape the KBS pods (`app: kbs`, port `kbs`) |
 | `prometheusrule.yaml` | Four alerts: KBS down, attestation failures, resource policy violations, auth errors |
 
+## Metrics
+
+| Area | Metrics |
+|---|---|
+| Auth handshake | `kbs_auth_requests_total`, `kbs_auth_successes_total`, `kbs_auth_errors_total` |
+| Attestation | `kbs_attestation_requests_total`, `kbs_attestation_successes_total`\*, `kbs_attestation_failures_total`\*, `kbs_attestation_errors_total` |
+| Resource policy | `kbs_policy_evaluations_total`, `kbs_policy_approvals_total`, `kbs_policy_violations_total`, `kbs_policy_errors_total` |
+| Secrets | `kbs_resource_reads_total`\*, `kbs_resource_writes_total`\*, `kbs_resource_deletes_total`\* |
+| HTTP | `kbs_http_requests_total`, `kbs_http_request_duration_seconds`, `kbs_http_request_size_bytes`, `kbs_http_response_size_bytes`, `kbs_http_active_connections` |
+| Build | `kbs_build_info` |
+
+\* Labelled (`tee_type` or `resource_path`): the series only appears after its first event, so a query on it returns nothing on a quiet cluster.
+
+The HTTP latency and size metrics are histograms, queried with a `_bucket`, `_sum` or `_count` suffix.
+
 ## Steps
 
 1. Check the namespace is not claimed by platform monitoring. This should print nothing:
@@ -48,21 +63,6 @@ The PodMonitor was tested on OCP 4.22.18 with the Red Hat build of Trustee, KBS 
 5. Make the alerts reach someone. Until a receiver is configured, alerts only show in the console. Add one under **Administration → Cluster Settings → Configuration → Alertmanager → Create Receiver** (email, Slack, PagerDuty or webhook), routing on the `severity` label: `critical` for `KbsDown`, `warning` for the rest.
 
 `KbsDown` matches the scrape job by name, `job="trustee-operator-system/kbs"` (PodMonitor namespace/name). If you rename or move the PodMonitor, update the rule too, or `KbsDown` fires permanently.
-
-## Metrics
-
-| Area | Metrics |
-|---|---|
-| Auth handshake | `kbs_auth_requests_total`, `kbs_auth_successes_total`, `kbs_auth_errors_total` |
-| Attestation | `kbs_attestation_requests_total`, `kbs_attestation_successes_total`\*, `kbs_attestation_failures_total`\*, `kbs_attestation_errors_total` |
-| Resource policy | `kbs_policy_evaluations_total`, `kbs_policy_approvals_total`, `kbs_policy_violations_total`, `kbs_policy_errors_total` |
-| Secrets | `kbs_resource_reads_total`\*, `kbs_resource_writes_total`\*, `kbs_resource_deletes_total`\* |
-| HTTP | `kbs_http_requests_total`, `kbs_http_request_duration_seconds`, `kbs_http_request_size_bytes`, `kbs_http_response_size_bytes`, `kbs_http_active_connections` |
-| Build | `kbs_build_info` |
-
-\* Labelled (`tee_type` or `resource_path`): the series only appears after its first event, so a query on it returns nothing on a quiet cluster.
-
-The HTTP latency and size metrics are histograms, queried with a `_bucket`, `_sum` or `_count` suffix.
 
 ## Test the alerts
 
