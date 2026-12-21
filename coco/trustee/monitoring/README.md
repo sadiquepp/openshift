@@ -2,7 +2,7 @@
 
 KBS serves Prometheus metrics at `/metrics` on its API port (8080), unauthenticated and always on. These manifests scrape it with OpenShift user workload monitoring and alert on the security-relevant counters.
 
-The PodMonitor was tested on OCP 4.22.18 with the Red Hat build of Trustee, KBS deployed from a `TrusteeConfig` with `profileType: Permissive`. The PrometheusRule has not been run on a cluster yet.
+The PodMonitor was tested on OCP 4.22.18 with the Red Hat build of Trustee, KBS deployed from a `TrusteeConfig` with `profileType: Permissive`. Three of the four alerts were fired on that cluster with the tests below; `KbsResourcePolicyViolations` needs a confidential VM and has not been fired yet.
 
 ## Files
 
@@ -49,17 +49,77 @@ The PodMonitor was tested on OCP 4.22.18 with the Red Hat build of Trustee, KBS 
 
 `KbsDown` matches the scrape job by name, `job="trustee-operator-system/kbs"` (PodMonitor namespace/name). If you rename or move the PodMonitor, update the rule too, or `KbsDown` fires permanently.
 
-## Test an alert
+## Test the alerts
 
-A request with an old protocol version is rejected and counts as an auth error, so it fires `KbsAuthErrors` without a confidential VM:
+Three of the four alerts can be fired without a confidential VM. Run these from a machine logged in to the cluster:
 
 ```bash
-oc -n trustee-operator-system port-forward svc/kbs-service 8080:8080 &
-curl -s -X POST localhost:8080/kbs/v0/auth -H 'content-type: application/json' \
-  -d '{"version":"0.0.1","tee":"snp","extra-params":""}'
+NS=trustee-operator-system
+oc -n $NS port-forward svc/kbs-service 8080:8080 >/dev/null &
 ```
 
-Within a scrape interval or two `kbs_auth_errors_total` goes up and the alert shows as Firing under Observe → Alerting. It clears about 10 minutes later.
+| Alert | Fires without a CVM? | How |
+|---|---|---|
+| `KbsAuthErrors` | Yes | Handshake with an old protocol version |
+| `KbsDown` | Yes | Scale KBS to zero for more than 5 minutes |
+| `KbsAttestationFailures` | Yes | Send evidence KBS cannot verify |
+| `KbsResourcePolicyViolations` | No | Needs an attested CVM asking for a secret the policy refuses |
+
+### 1. KbsAuthErrors
+
+A request with an old protocol version is rejected and counts as an auth error:
+
+```bash
+curl -s -X POST localhost:8080/kbs/v0/auth -H 'content-type: application/json' \
+  -d '{"version":"0.0.1","tee":"snp","extra-params":""}'
+curl -s localhost:8080/metrics | grep '^kbs_auth_errors_total'
+```
+
+Expected:
+- The request gets an error response and `kbs_auth_errors_total` goes up by 1.
+- Within a scrape interval or two the alert shows **Firing**. It has no `for:`, so it skips Pending.
+- It clears about 10 minutes after the last error.
+
+### 2. KbsDown
+
+Scale KBS to zero through its KbsConfig. The KbsConfig is named after the TrusteeConfig (`<trusteeconfig-name>-kbs-config`), and the operator keeps the replica count you set there:
+
+```bash
+KBSCONFIG=$(oc get kbsconfig -n $NS -o name)
+oc patch $KBSCONFIG -n $NS --type merge -p '{"spec":{"KbsDeploymentSpec":{"replicas":0}}}'
+# wait 6 minutes or so, then restore:
+oc patch $KBSCONFIG -n $NS --type merge -p '{"spec":{"KbsDeploymentSpec":{"replicas":1}}}'
+```
+
+Expected:
+- **Pending** about a minute after the pod goes, **Firing** after 5 minutes, and gone once the pod is back and scraped.
+- The port-forward breaks while KBS is down; restart it before the next test.
+
+This is the test to use to check an alert reaches your receiver, not just the console.
+
+### 3. KbsAttestationFailures
+
+Start a real handshake to get a nonce and a session cookie, then send an attestation whose evidence is junk. The verifier rejects it, and that rejection is what the failures counter counts:
+
+```bash
+NONCE=$(curl -s -c jar -X POST localhost:8080/kbs/v0/auth -H 'content-type: application/json' \
+  -d '{"version":"0.4.0","tee":"snp","extra-params":""}' | sed -n 's/.*"nonce":"\([^"]*\)".*/\1/p')
+curl -s -b jar -X POST localhost:8080/kbs/v0/attest -H 'content-type: application/json' -d '{
+  "runtime-data": {"nonce": "'"$NONCE"'",
+    "tee-pubkey": {"kty":"EC","crv":"P-256","alg":"ES256","x":"AA","y":"AA"}},
+  "tee-evidence": {"primary_evidence": {"not":"a real report"}, "additional_evidence": ""}}'
+curl -s localhost:8080/metrics | grep -E '^kbs_attestation_(failures|errors)_total'
+rm -f jar
+```
+
+Expected:
+- `kbs_attestation_failures_total{tee_type="snp"}` appears with value 1. The series did not exist before, so this also exercises the rule's "first failure" clause.
+- The alert shows **Firing** within a couple of minutes and clears about 10 minutes later.
+- If only `kbs_attestation_errors_total` goes up, the request never reached the verifier (your KBS expects a different request shape), and the alert rightly stays quiet.
+
+### 4. KbsResourcePolicyViolations
+
+This counter only moves after a valid attestation token is checked against the resource policy, and a valid token needs real SEV-SNP evidence. Test it from a confidential VM that requests a secret the policy refuses. With the Permissive profile the policy allows everything, so use a Restricted profile or a custom resource policy for this test.
 
 ## Metrics
 
