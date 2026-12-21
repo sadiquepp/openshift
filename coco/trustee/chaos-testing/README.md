@@ -309,7 +309,7 @@ sleep 30
 oc get cm trusteeconfig-resource-policy -n $NS -o jsonpath='{.data}' | sha256sum
 ```
 
-Expected: the operator recreates the ConfigMap within seconds, because it watches the objects it owns. The hash matches only if nobody edited the policy: the recreated copy holds the operator's default content, so a hand-edited policy is lost.
+Expected: the operator recreates the ConfigMap within seconds, because it watches the objects it owns. The hash matches only if nobody edited the policy: the recreated copy holds the operator’s default content, so a hand-edited policy is lost. The recreate also rolls KBS: the operator writes each owned ConfigMap’s and Secret’s resourceVersion into the pod template annotation kbs.confidentialcontainers.org/configmap-versions (and secret-versions), so any new version, even with the same content, starts a new ReplicaSet and drops every session, as in N1. Editing a policy, reference values or kbs-config does the same.
 
 Pass if: the ConfigMap comes back. Record whether the content matched; if your real policy lives in an edited ConfigMap, keep a copy in Git.
 
@@ -521,7 +521,7 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | 1.7 Attest via 2 replicas | CVM |  |  |  |  |
 | N1 Pod delete | No CVM | 2026-12-21 | Pass: new pod Ready in 13 s. Old cookie refused with TokenNotFound; new pod attestation errors 1, auth requests 0 | None (13 s outage, under the 5 min `for`) | Recovery 13 s (08:14:42 delete to 08:14:55 Ready). First test on the reinstalled cluster |
 | N1b Container restart | No CVM | 2026-12-21 | Pass: after `kill 1` the restarted kbs container found the old session; attestation errors stayed 0 (TokenNotFound, session not attested) | None | Session kept: tmpfs emptyDir outlives the container, not the pod. First try void: port 18080 held by a leftover port-forward and $AUTH empty |
-| N2 ConfigMap delete | No CVM | 2026-12-21 | Pass: `trusteeconfig-resource-policy` recreated within 30 s; data hash identical before and after (b4e8bc41…) | None | Content kept, as the policy was the operator default. Not tested: a hand-edited policy |
+| N2 ConfigMap delete | No CVM | 2026-12-21 | Pass: `trusteeconfig-resource-policy` recreated within 30 s; data hash identical before and after (b4e8bc41…). KBS rolled out to a new ReplicaSet at 14:04:00Z | None | Content kept, as the policy was the operator default. Pod template annotation `configmap-versions` changed resource-policy 40949 to 60920, so KBS restarted and sessions were lost. Not tested: a hand-edited policy |
 | N3 Auth secret delete | No CVM |  |  |  | Key changed? |
 | N4 KbsConfig delete | No CVM |  |  |  | Marker kept? |
 | N5 Operator delete | No CVM |  |  |  |  |
