@@ -69,6 +69,8 @@ Run the tests only on a lab cluster. Several of them take KBS down, and while KB
 
 Two replicas only give real HA once client sessions stick to one pod. KBS stores each handshake’s session in the pod that started it: the generated config uses the `LocalFs` storage backend on an in-memory `emptyDir` volume that belongs to that pod. So a session survives a KBS container restart but not a pod delete, and no other replica can see it.
 
+How often that matters depends on the client. `kbs-service` balances per TCP connection, not per request, and the guest’s KBS client reuses one connection for auth, attest and resource requests, so most real attestations stay on one pod (1.3b). A new connection mid-attestation can still split them: after KBS’s idle timeout (about 5 seconds, the HTTP server default), a dropped connection or a retry. The guest re-handshakes after a 401 on a resource request, up to 3 times, but a split between auth and attest is returned as an error. So without sticky sessions or a shared session store, expect occasional failures rather than half.
+
 Upstream KBS can also keep sessions in a shared Redis or Postgres store (`session_storage_type`), which would remove the need for sticky sessions. The operator always generates `LocalFs`, though, and `TrusteeConfig` has no field for it ([KBS storage config](https://github.com/confidential-containers/trustee/blob/main/kbs/docs/config.md); the [upstream sticky-sessions doc](https://github.com/confidential-containers/trustee-operator/blob/main/docs/sticky-sessions.md) still says sessions are held in memory). Steps 1–6 run without a CVM; step 7 needs one.
 
 ### 1.1 Scale to two replicas (No CVM)
@@ -136,7 +138,25 @@ sum by (pod) (kbs_attestation_errors_total)
 
 The difference per pod is the exact error count. `sum(increase(kbs_attestation_errors_total[5m]))` gives a quick total without a before reading, but it extrapolates over the window, so it shows a decimal such as 10.77.
 
-Expected: roughly half of the 20 handshakes, about 10, show up as errors, spread across both pods. That many real attestations would fail at random, since a CVM needs auth, attest and resource requests to reach the same pod. A reading with no before value also counts earlier errors, such as the one from 1.2.
+Expected: roughly half of the 20 handshakes, about 10, show up as errors, spread across both pods. This is the worst case: each `curl` opens a new TCP connection, and the service places each connection on a pod independently. A CVM needs auth, attest and resource requests to reach the same pod, but a real guest reuses one connection, so it fails far less often (1.3b). A reading with no before value also counts earlier errors, such as the one from 1.2.
+
+### 1.3b Through the service, one connection per exchange (No CVM)
+
+The same loop, but each auth and resource request share one TCP connection, as the guest’s KBS client does. `--next` keeps the connection; the `grep` checks it was reused and the session cookie was sent.
+
+```bash
+oc exec -n $NS kbs-client -- bash -c '
+AUTH={\"version\":\"0.4.0\",\"tee\":\"snp\",\"extra-params\":\"\"}
+for i in $(seq 1 20); do
+  curl -sv -o /dev/null -c /tmp/j -X POST http://kbs-service:8080/kbs/v0/auth -H "content-type: application/json" -d "$AUTH" \
+    --next -sv -o /dev/null -b /tmp/j http://kbs-service:8080/kbs/v0/resource/default/attestation-status/status 2>&1 \
+    | grep -cE "Re-using existing connection|> Cookie: kbs-session-id"
+done'
+```
+
+Read `sum by (pod) (kbs_attestation_errors_total)` before and after. Every line must print `2`; a `0` or `1` means the connection was not reused or no cookie was sent, and that iteration proves nothing.
+
+Expected: neither pod’s count changes, with no session affinity. That shows per-connection balancing keeps one exchange on one pod; the risk left is a new connection opened mid-attestation.
 
 ### 1.4 Turn on session affinity and repeat (No CVM)
 
@@ -488,6 +508,7 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | 1.1 Scale to 2 | No CVM |  |  |  | Same node? |
 | 1.2 Session in one pod | No CVM | 2026-12-21 | Pass: pod B errors 0 → 1, pod A 0 → 0; both TokenNotFound | None | First run void: $AUTH was empty. KBS log: session storage LocalFs |
 | 1.3 No affinity | No CVM | 2026-12-21 | Pass: 10 of 20 failed. Per pod since start 7 and 4 (11, 1 of them from 1.2); 5m increase read 10.77 | None | 10 of 20 errors, both pods hit |
+| 1.3b One connection | No CVM | 2026-12-21 | Pass: 0 errors in 5 runs of 20; every line printed 2 (connection reused, cookie sent) | None | No affinity needed while the connection is kept |
 | 1.4 ClientIP affinity | No CVM |  |  |  | Reverted by operator? |
 | 1.5 Fail over | No CVM |  |  |  | Failed requests, seconds |
 | 1.7 Attest via 2 replicas | CVM |  |  |  |  |
