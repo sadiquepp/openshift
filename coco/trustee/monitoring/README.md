@@ -86,6 +86,8 @@ oc -n $NS port-forward svc/kbs-service 8080:8080 >/dev/null &
 | `KbsAttestationFailures` | Yes | Send evidence KBS cannot verify |
 | `KbsResourcePolicyViolations` | No | Needs an attested CVM asking for a secret the policy refuses |
 
+> **Seeing the alerts in the console:** **Observe → Alerting → Alerts** opens with a **Source: Platform** filter, which hides every user workload alert, the KBS alerts included. Clear that filter (or select Source **User**) and search `kbs` to see them Pending and then Firing.
+
 ### 1. KbsAuthErrors
 
 A request with an old protocol version is rejected and counts as an auth error:
