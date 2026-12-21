@@ -87,15 +87,23 @@ Scale KBS to zero through its KbsConfig. The KbsConfig is named after the Truste
 ```bash
 KBSCONFIG=$(oc get kbsconfig -n $NS -o name)
 oc patch $KBSCONFIG -n $NS --type merge -p '{"spec":{"KbsDeploymentSpec":{"replicas":0}}}'
-# wait 6 minutes or so, then restore:
-oc patch $KBSCONFIG -n $NS --type merge -p '{"spec":{"KbsDeploymentSpec":{"replicas":1}}}'
 ```
 
 Expected:
-- **Pending** about a minute after the pod goes, **Firing** after 5 minutes, and gone once the pod is back and scraped.
-- The port-forward breaks while KBS is down; restart it before the next test.
+- **Pending** about a minute after the pod goes, then **Firing** after 5 minutes.
+- The port-forward breaks while KBS is down.
 
 This is the test to use to check an alert reaches your receiver, not just the console.
+
+Once you have seen it fire, scale KBS back up:
+
+```bash
+oc patch $KBSCONFIG -n $NS --type merge -p '{"spec":{"KbsDeploymentSpec":{"replicas":1}}}'
+oc -n $NS rollout status deploy/trustee-deployment
+oc -n $NS port-forward svc/kbs-service 8080:8080 >/dev/null &
+```
+
+The alert clears once the pod is back and scraped. The last command restarts the port-forward for the next test.
 
 ### 3. KbsAttestationFailures
 
