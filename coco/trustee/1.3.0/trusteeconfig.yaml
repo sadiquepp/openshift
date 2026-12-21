@@ -1,0 +1,11 @@
+# Permissive profile: plain HTTP, allow-all resource policy, debug logging.
+# Lab use only. The profile cannot be changed in place: delete and recreate
+# the TrusteeConfig to switch to Restricted.
+apiVersion: confidentialcontainers.org/v1alpha1
+kind: TrusteeConfig
+metadata:
+  name: trusteeconfig
+  namespace: trustee-operator-system
+spec:
+  profileType: Permissive
+  kbsServiceType: ClusterIP
