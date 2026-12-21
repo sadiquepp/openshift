@@ -26,9 +26,10 @@ The PodMonitor was tested on OCP 4.22.18 with the Red Hat build of Trustee, KBS 
    oc -n openshift-user-workload-monitoring get pods   # wait for prometheus-user-workload-* Running
    ```
 
-3. Apply the manifests:
+3. Apply the manifests. Apply both together: the alert rules only see metrics the PodMonitor collects, so a PrometheusRule on its own applies cleanly but never fires.
    ```bash
    oc apply -f podmonitor.yaml -f prometheusrule.yaml
+   oc get podmonitor,prometheusrule -n trustee-operator-system
    ```
 
 4. Check, in the console:
@@ -37,7 +38,16 @@ The PodMonitor was tested on OCP 4.22.18 with the Red Hat build of Trustee, KBS 
      ```
      {__name__=~"kbs_.+", __name__!~".+_bucket"}
      ```
-   - **Observe → Alerting → Alerting rules**, filter on `kbs`: the four rules are listed.
+   - **Observe → Alerting → Alerting rules**, filter on Source **User** and search `kbs`: the four rules are listed as **Inactive**, which means they loaded and nothing is wrong right now.
+
+   If the rules do not appear within a minute or two, the PrometheusRule was probably rejected. A PromQL error shows up in the operator that loads user rules, not as an `oc apply` error:
+   ```bash
+   oc logs -n openshift-user-workload-monitoring deploy/prometheus-operator | grep -i -A2 kbs
+   ```
+
+5. Make the alerts reach someone. Until a receiver is configured, alerts only show in the console. Add one under **Administration → Cluster Settings → Configuration → Alertmanager → Create Receiver** (email, Slack, PagerDuty or webhook), routing on the `severity` label: `critical` for `KbsDown`, `warning` for the rest.
+
+`KbsDown` matches the scrape job by name, `job="trustee-operator-system/kbs"` (PodMonitor namespace/name). If you rename or move the PodMonitor, update the rule too, or `KbsDown` fires permanently.
 
 ## Test an alert
 
