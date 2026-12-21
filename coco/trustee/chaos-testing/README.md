@@ -520,7 +520,7 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | 1.5 Fail over | No CVM | 2026-12-21 | Pass: every request 200, no stalls, while both original replicas were deleted one after the other | None | 0 failed requests. Operator pod showed 448 restarts in 6d18h: CPU overcommit on the host, see Known environment issues |
 | 1.7 Attest via 2 replicas | CVM |  |  |  |  |
 | N1 Pod delete | No CVM | 2026-12-21 | Pass: new pod Ready in 13 s. Old cookie refused with TokenNotFound; new pod attestation errors 1, auth requests 0 | None (13 s outage, under the 5 min `for`) | Recovery 13 s (08:14:42 delete to 08:14:55 Ready). First test on the reinstalled cluster |
-| N1b Container restart | No CVM |  |  |  | Session kept? |
+| N1b Container restart | No CVM | 2026-12-21 | Pass: after `kill 1` the restarted kbs container found the old session; attestation errors stayed 0 (TokenNotFound, session not attested) | None | Session kept: tmpfs emptyDir outlives the container, not the pod. First try void: port 18080 held by a leftover port-forward and $AUTH empty |
 | N2 ConfigMap delete | No CVM |  |  |  | Content kept? |
 | N3 Auth secret delete | No CVM |  |  |  | Key changed? |
 | N4 KbsConfig delete | No CVM |  |  |  | Marker kept? |
