@@ -34,9 +34,11 @@ spec:
       annotations:
         summary: Attestation failures on KBS ({{ $labels.tee_type }})
         description: >-
-          Evidence did not match the reference values or the attestation
-          policy. Either an attack, or a node whose firmware changed without
-          its VCEK certificate or reference values being updated.
+          Evidence from a confidential VM could not be verified: a forged or
+          corrupted report, or a node whose firmware changed without its VCEK
+          certificate being re-staged. A report that verifies but does not
+          match the reference values is not counted here; see
+          KbsResourcePolicyViolations.
 
     - alert: KbsResourcePolicyViolations
       expr: increase(kbs_policy_violations_total[10m]) > 0
@@ -45,8 +47,10 @@ spec:
       annotations:
         summary: KBS refused a secret under the resource policy
         description: >-
-          An attested workload asked for a secret the resource policy does
-          not allow it.
+          The resource policy refused a secret: the workload is not allowed
+          it, or (Restricted profile) its evidence did not match the reference
+          values. The Permissive profile allows everything, so there a
+          reference-value mismatch is neither refused nor counted.
 
     - alert: KbsAuthErrors
       expr: increase(kbs_auth_errors_total[10m]) > 0
