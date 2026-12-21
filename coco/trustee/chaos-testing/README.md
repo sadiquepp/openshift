@@ -67,7 +67,9 @@ Run the tests only on a lab cluster. Several of them take KBS down, and while KB
 
 ## Test 1: high availability with two KBS replicas
 
-Two replicas only give real HA once client sessions stick to one pod: KBS keeps each handshake’s session in the memory of the pod that started it ([upstream sticky-sessions doc](https://github.com/confidential-containers/trustee-operator/blob/main/docs/sticky-sessions.md)). Steps 1–6 run without a CVM; step 7 needs one.
+Two replicas only give real HA once client sessions stick to one pod. KBS stores each handshake’s session in the pod that started it: the generated config uses the `LocalFs` storage backend on an in-memory `emptyDir` volume that belongs to that pod. So a session survives a KBS container restart but not a pod delete, and no other replica can see it.
+
+Upstream KBS can also keep sessions in a shared Redis or Postgres store (`session_storage_type`), which would remove the need for sticky sessions. The operator always generates `LocalFs`, though, and `TrusteeConfig` has no field for it ([KBS storage config](https://github.com/confidential-containers/trustee/blob/main/kbs/docs/config.md); the [upstream sticky-sessions doc](https://github.com/confidential-containers/trustee-operator/blob/main/docs/sticky-sessions.md) still says sessions are held in memory). Steps 1–6 run without a CVM; step 7 needs one.
 
 ### 1.1 Scale to two replicas (No CVM)
 
@@ -99,16 +101,21 @@ B=$(oc get pod -n $NS -l app=kbs -o jsonpath='{.items[1].metadata.name}')
 oc port-forward -n $NS pod/$A 18080:8080 >/dev/null &
 oc port-forward -n $NS pod/$B 18081:8080 >/dev/null &
 sleep 2
+echo "$AUTH"                                  # must print the auth request; if empty, set AUTH again (Before you start, step 4)
 errs() { curl -s localhost:$1/metrics | grep '^kbs_attestation_errors_total'; }
 errs 18080; errs 18081                       # note both values
+rm -f jar
 curl -s -c jar -X POST localhost:18080/kbs/v0/auth -H 'content-type: application/json' -d "$AUTH"
-curl -s -b jar localhost:18081/kbs/v0/resource/default/attestation-status/status   # to pod B
-curl -s -b jar localhost:18080/kbs/v0/resource/default/attestation-status/status   # to pod A
+grep kbs-session-id jar                      # must show a cookie; if not, the handshake failed
+curl -s -w ' %{http_code}\n' -b jar localhost:18081/kbs/v0/resource/default/attestation-status/status   # to pod B
+curl -s -w ' %{http_code}\n' -b jar localhost:18080/kbs/v0/resource/default/attestation-status/status   # to pod A
 errs 18080; errs 18081
 kill %1 %2
 ```
 
-Expected: both resource requests return 401, because the session never attested. The difference is in the counters: pod B’s `kbs_attestation_errors_total` goes up by 1, because B has never seen that session (“session not found”). Pod A’s stays the same, because A found the session.
+Expected: the auth call returns a nonce. Both resource requests are refused with the same `TokenNotFound` body, because the session never attested. Only the counters tell them apart: pod B’s `kbs_attestation_errors_total` goes up by 1, because B has never seen that session (“session not found”). Pod A’s stays the same, because A found the session.
+
+If the auth call returns `RCAR handshake Auth failed: deserialize Request`, `$AUTH` is empty in this shell, no session was created, and the run does not count.
 
 ### 1.3 Through the service, without session affinity (No CVM)
 
@@ -178,11 +185,12 @@ Keep `sessionAffinity: ClientIP` if you plan to run two replicas in production.
 
 ## Test 2a: chaos tests without a CVM
 
-These ten tests break KBS, its operator, its configuration or its monitoring, and check that it recovers. Run them in order on one replica (scale back after Test 1 first); N7 changes the node, so leave it until near the end.
+These eleven tests break KBS, its operator, its configuration or its monitoring, and check that it recovers. Run them in order on one replica (scale back after Test 1 first); N7 changes the node, so leave it until near the end.
 
 | ID | Fault | What it proves |
 | --- | --- | --- |
 | N1 | Delete the KBS pod mid-handshake | Recovery time, and that in-flight handshakes are lost |
+| N1b | Restart only the KBS container mid-handshake | Sessions survive a container restart, not a pod delete |
 | N2 | Delete a generated ConfigMap | The operator restores configuration |
 | N3 | Delete the generated auth secret | What happens to the admin key |
 | N4 | Delete the KbsConfig | Whether manual KbsConfig settings survive |
@@ -219,9 +227,45 @@ These ten tests break KBS, its operator, its configuration or its monitoring, an
    kill %1
    ```
 
-Expected: a new pod is Ready in under a minute. The old cookie gets 401 and `kbs_attestation_errors_total` is 1, because the new pod never saw that session. All counters restart from zero, since they live in memory. `KbsDown` does not fire, because the outage was under 5 minutes.
+Expected: a new pod is Ready in under a minute. The old cookie is refused (TokenNotFound) and `kbs_attestation_errors_total` is 1, because the new pod never saw that session. All counters restart from zero, since they live in memory. `KbsDown` does not fire, because the outage was under 5 minutes.
 
 Pass if: recovery time is recorded, and no alert fired for a restart under 5 minutes. A real CVM would have to restart its handshake; whether CDH retries on its own is checked in C3.
+
+### N1b: restart only the KBS container mid-handshake
+
+The session store is an `emptyDir` volume, which belongs to the pod, not the container. A crash or OOM kill restarts the container in the same pod, so sessions should survive it. Run all three steps within 5 minutes: KBS expires a session 5 minutes after the handshake.
+
+1. Start a handshake on one pod and note its restart count:
+
+   ```bash
+   P=$(oc get pod -n $NS -l app=kbs -o jsonpath='{.items[0].metadata.name}')
+   rc() { oc get pod -n $NS $P -o jsonpath='{.status.containerStatuses[?(@.name=="kbs")].restartCount}'; }
+   R=$(rc); echo "restarts: $R"
+   oc port-forward -n $NS pod/$P 18080:8080 >/dev/null & sleep 2
+   rm -f jar
+   curl -s -c jar -X POST localhost:18080/kbs/v0/auth -H 'content-type: application/json' -d "$AUTH"
+   grep kbs-session-id jar
+   kill %1
+   ```
+2. Stop the KBS process so the kubelet restarts the container, and wait until it is back:
+
+   ```bash
+   oc exec -n $NS $P -c kbs -- sh -c 'kill 1'
+   until [ "$(rc)" -gt "$R" ]; do sleep 2; done
+   oc wait -n $NS --for=condition=Ready pod/$P --timeout=120s
+   ```
+3. Use the old cookie on the same pod, then read its counter:
+
+   ```bash
+   oc port-forward -n $NS pod/$P 18080:8080 >/dev/null & sleep 2
+   curl -s -b jar localhost:18080/kbs/v0/resource/default/attestation-status/status
+   curl -s localhost:18080/metrics | grep '^kbs_attestation_errors_total'
+   kill %1
+   ```
+
+Expected: the same pod name, with its restart count up by 1. The counters start again from zero with the new process. The request is refused with `TokenNotFound`, but `kbs_attestation_errors_total` stays at 0, because KBS finds the session in the pod’s volume. A 1 means sessions do not survive a container restart in this build.
+
+Pass if: the counter stays at 0. If the image has no `sh`, or KBS ignores the signal, record that and skip the test. Together with N1 this tells you what a guest mid-attestation loses: nothing on a KBS crash, its session on a pod reschedule (checked with a real guest in C3).
 
 ### N2: delete a generated ConfigMap
 
@@ -436,12 +480,13 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | ID | Needs | Date | Result | Alert fired | Notes |
 | --- | --- | --- | --- | --- | --- |
 | 1.1 Scale to 2 | No CVM |  |  |  | Same node? |
-| 1.2 Session in one pod | No CVM |  |  |  |  |
+| 1.2 Session in one pod | No CVM | 2026-12-21 | Pass: pod B errors 0 → 1, pod A 0 → 0; both TokenNotFound | None | First run void: $AUTH was empty. KBS log: session storage LocalFs |
 | 1.3 No affinity | No CVM |  |  |  | Errors out of 20 |
 | 1.4 ClientIP affinity | No CVM |  |  |  | Reverted by operator? |
 | 1.5 Fail over | No CVM |  |  |  | Failed requests, seconds |
 | 1.7 Attest via 2 replicas | CVM |  |  |  |  |
 | N1 Pod delete | No CVM |  |  |  | Recovery seconds |
+| N1b Container restart | No CVM |  |  |  | Session kept? |
 | N2 ConfigMap delete | No CVM |  |  |  | Content kept? |
 | N3 Auth secret delete | No CVM |  |  |  | Key changed? |
 | N4 KbsConfig delete | No CVM |  |  |  | Marker kept? |
