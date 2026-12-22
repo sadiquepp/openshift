@@ -25,6 +25,18 @@ url = 'http://kbs-service.trustee-operator-system.svc.cluster.local:8080'
 
 [image]
 authenticated_registry_credentials_uri = 'kbs:///default/registry-creds/regcred'
+
+# Registry CA: only for a registry whose TLS certificate is self-signed or signed
+# by a private CA (for example the lab mirror registry). The VM does not trust the
+# host's CA bundle. Uncomment and paste the PEM of the CA that SIGNED the registry
+# certificate. Add one """...""" entry per CA, separated by commas.
+# Leave it commented out for registries with a public CA: an invalid entry can
+# break every image pull.
+#extra_root_certificates = ["""
+#-----BEGIN CERTIFICATE-----
+#<registry_ca_certificate>
+#-----END CERTIFICATE-----
+#"""]
 '''
 
 "policy.rego" = '''

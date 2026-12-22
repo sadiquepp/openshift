@@ -218,6 +218,8 @@ skopeo inspect --authfile auth.json docker://$REG/$REPO/hello-openshift:latest |
 ```
 `auth.json` is the standard `{"auths":{"<registry>":{"auth":"<base64 user:password>"}}}` file. Keep it out of Git.
 
+If the registry's TLS certificate is signed by a private CA, for example the lab mirror registry, save that CA as `registry-ca.pem`. Pass its directory to `skopeo` with `--dest-cert-dir`/`--cert-dir` (the file there must end in `.crt`). The CVM needs the same CA too; step 9 shows how.
+
 Also check that this registry is **not** covered by the cluster-wide pull secret. If it is, a successful pull proves nothing about Trustee:
 ```bash
 oc get secret pull-secret -n openshift-config -o jsonpath='{.data.\.dockerconfigjson}' | base64 -d | jq -r '.auths | keys[]'
@@ -257,8 +259,21 @@ oc rollout status deploy/trustee-deployment -n $NS
 | The KBS URL is `http://kbs-service.trustee-operator-system.svc.cluster.local:8080`, not the route. | The docs suggest the in-cluster service name for same-cluster Trustee. Port 8080 is needed because this is the Service, not the route. |
 | `cert` in `aa.toml` and `kbs_cert` in `cdh.toml` are removed. | The Permissive profile serves plain HTTP. The docs say to delete `kbs_cert` when KBS uses `insecure_http`. |
 | `[image] authenticated_registry_credentials_uri = 'kbs:///default/registry-creds/regcred'` | Tells the Confidential Data Hub where to fetch the registry credentials. |
+| `[image] extra_root_certificates`, commented out | Placeholder for a private registry CA. See below. |
 
 `policy.rego` is the docs' version with `ReadStreamRequest` and `ExecProcessRequest` set to `true`. The 1.14 docs note that their sample policy blocks the `oc exec` that their own attestation check uses, and say to allow it while you verify. With `true`, `oc logs` and `oc exec` also work on hello-openshift. Set both back to `false` for production.
+
+**Registry CA (only for a self-signed or private-CA registry).** The VM does not use the host's CA bundle or the cluster's `additionalTrustedCA`. To trust a private registry CA, uncomment `extra_root_certificates` in `cdh.toml` and replace `<registry_ca_certificate>` with the body of `registry-ca.pem`. For more than one CA, add another `"""..."""` entry, separated by a comma.
+- Supply the CA that **signed** the registry certificate, not the server certificate.
+- A self-signed registry certificate that has `CA:true` is rejected with `CaUsedAsEndEntity`. The guest uses rustls, which does not accept a CA certificate presented as the server's own certificate.
+- Leave the block commented out for registries with a public CA. A malformed entry can break every pull.
+
+The CA becomes part of the initdata measurement, so re-run step 10 after adding it. This key comes from upstream guest-components (`image-rs`); the Red Hat docs don't mention it. Check that the guest in OSC 1.14 accepts it: pull from the private-CA registry in step 12 and look for TLS errors.
+
+Check that the file still parses:
+```bash
+python3 -c "import tomllib; d=tomllib.load(open('initdata.toml','rb')); tomllib.loads(d['data']['cdh.toml']); print('ok')"
+```
 
 Encode it:
 ```bash
@@ -395,6 +410,7 @@ After step 12 passes, the CVM tests in the [chaos runbook](https://github.com/sa
 | KBS log shows attestation failing | Reference values don't match: re-run veritas for the exact OCP version, vCPU count and current `initdata.toml`. Or the VCEK is unavailable (no access to AMD KDS and nothing pre-staged). |
 | `Failed to decode attestation token` | KBS restarted under the Permissive profile, which uses an ephemeral signing key. Recreate the pod. For production, set `attestationTokenVerificationSpec`. |
 | Image pull `unauthorized` | `registry-creds` is not in `kbsSecretResources`, the URI in `cdh.toml` is wrong, or the image name lacks the full registry host. Mirror rewrites don't apply in the VM. |
+| Image pull fails with `x509`/`UnknownIssuer`, or `CaUsedAsEndEntity` | The registry uses a private CA. Add it with `extra_root_certificates` (step 9). For `CaUsedAsEndEntity`, the registry certificate is self-signed with `CA:true`: use a CA-signed certificate instead. |
 | Image pull times out | A proxied network: the VM doesn't inherit the host proxy. Add `[image.image_pull_proxy]` to `cdh.toml` (see the docs template). |
 
 Collect data for a support case with `must-gather`. Both OSC and Trustee support it (see the docs' Troubleshoot section).
@@ -411,4 +427,5 @@ Collect data for a support case with `must-gather`. Both OSC and Trustee support
 - OSC 1.14, Deploy confidential workloads on bare metal: [Prepare cluster](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/1.14/extend-cc_metal_prepare), [Install Operators](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/1.14/extend-cc_metal_install_operators), [TEE auto-detection](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/1.14/extend-cc_metal_configure_tee_auto_detection), [Configure confidential container support](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/1.14/extend-cc_metal_configure_cc), [Initialize pods (KataConfig, initdata, registry credentials, attestation check)](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/1.14/extend-cc_metal_configure_runtime), [Deploy confidential workloads](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/1.14/extend-cc_metal_deploy_workloads)
 - OSC 1.14 Trustee on bare metal: [Install](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/1.14/secure-trustee_metal_install), [TrusteeConfig](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/1.14/secure-trustee_metal_configure_trusteeconfig), [Verification keys, policies and RVPS](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/1.14/secure-trustee_metal_configure_verification)
 - [OSC 1.14 compatibility](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/1.14/plan-con_compatibility_with_openshift_cc) (OCP minimums; Trustee 1.3 goes with OSC 1.14)
+- Registry CA key: [guest-components `confidential-data-hub/example.config.toml`](https://github.com/confidential-containers/guest-components/blob/main/confidential-data-hub/example.config.toml) (`[image] extra_root_certificates`), upstream
 - [OSC 1.13 disconnected SNP: VCEK certificates](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/1.13/disconnected_environments-disconnected_trustee_metal_configure_snp)
