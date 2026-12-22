@@ -1,0 +1,14 @@
+# Manual approval pins the operator to 1.3.0, so a newer release cannot
+# arrive in the middle of a test run.
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: trustee-operator
+  namespace: trustee-operator-system
+spec:
+  channel: stable
+  installPlanApproval: Manual
+  name: trustee-operator
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+  startingCSV: trustee-operator.v1.3.0

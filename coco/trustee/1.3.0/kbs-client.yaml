@@ -1,0 +1,13 @@
+# Test client inside the cluster, used to reach kbs-service the way a
+# confidential pod would. Not needed for production.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kbs-client
+  namespace: trustee-operator-system
+spec:
+  restartPolicy: Never
+  containers:
+  - name: client
+    image: registry.access.redhat.com/ubi9/ubi
+    command: ["sleep", "infinity"]
