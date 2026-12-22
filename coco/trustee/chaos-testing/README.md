@@ -355,7 +355,14 @@ Pass if: KBS comes back on its own. If the marker is lost, record it as a findin
 
 ### N5: delete the operator pod
 
-1. Start the one-a-second handshake loop from Test 1 step 1.5.
+1. In one terminal, send one handshake a second through the Service and print each status code. Leave it running:
+
+   ```bash
+   oc exec -n $NS kbs-client -- bash -c 'while true; do
+     curl -s -o /dev/null -w "%{http_code} " -X POST http://kbs-service:8080/kbs/v0/auth \
+       -H "content-type: application/json" -d "{\"version\":\"0.4.0\",\"tee\":\"snp\",\"extra-params\":\"\"}"
+     sleep 1; done'
+   ```
 2. Delete the operator: `oc delete pod -n $NS -l control-plane=controller-manager`. If that matches nothing, take the name from `oc get pod -n $NS`.
 3. Watch the loop for 2 minutes.
 
