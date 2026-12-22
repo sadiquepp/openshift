@@ -5,7 +5,6 @@ Last updated: December 2026
 This runbook tests two things on the Red Hat build of Trustee: whether KBS stays available with more than one replica, and whether it fails closed when parts of it break. Every test is marked **No CVM** (run it now, on the current cluster) or **CVM** (needs a confidential VM on AMD SEV-SNP hardware).
 
 - [Scope and test environment](#scope-and-test-environment)
-  - [Known environment issues](#known-environment-issues)
 - [Before you start](#before-you-start)
 - [Test 1: high availability with two KBS replicas](#test-1-high-availability-with-two-kbs-replicas)
   - [1.1 Scale to two replicas (No CVM)](#11-scale-to-two-replicas-no-cvm)
@@ -65,13 +64,6 @@ curl -s localhost:8080/metrics | grep kbs_build_info   # needs a port-forward; o
 Identify the KBS release by the operator version and image digest, not by `kbs_build_info`. Its `version` label is always `0.1.0`, a placeholder in the source tree, and the Red Hat build reports `git_hash="unknown"`; only `build_date` changes between builds.
 
 The expected results below come from reading the upstream trustee and trustee-operator source (December 2026). The Red Hat build may differ, so treat each expected result as a hypothesis the test confirms or refutes.
-
-### Known environment issues
-
-The lab cluster has two problems of its own. Neither is a Trustee problem, but both affect what some tests show.
-
-- **Control-plane stalls, most likely from CPU overcommit (not yet confirmed).** The R640 has 64 hardware threads and its VMs have 158 vCPUs, about 2.5 times as many. When other VMs get busy, the etcd leader’s VM waits for CPU, etcd holds a leader election (`increase(etcd_server_leader_changes_seen_total[1d])` read 8.19 on 2026-12-21; a healthy cluster is near 0), and API requests stall for seconds. Every controller that uses leader election then loses its lease and restarts: the Trustee operator 448 times in 6 days 18 hours, kube-controller-manager about 800 times per master in 37 days, the Service Mesh operator 227 times in 3.4 days. The operator log ends with `Failed to renew lease … context deadline exceeded` and `leader election lost`; etcd on master1 shows `waiting for ReadIndex response took too long` and `lost leader` with no `slow fdatasync`, so the disk is not the cause. CPU steal on master2 was 0 in a 30-second vmstat sample, which neither confirms nor rules out stalls of a second or two every 20–40 minutes; confirm with steal from Prometheus or CPU pressure (/proc/pressure/cpu) on the host at the time of a stall, and if both stay flat, suspect the libvirt bridge between the masters. KBS keeps serving through it (1.5). Before N2–N5, check the operator has not just restarted, and rerun once if a result looks odd. Fix on the host: stop unused VMs, or give the master VMs CPU priority or pinned cores.
-- **No time sync.** chrony on the masters reaches none of its public NTP sources (stratum 0, reach 0), so `NodeClockNotSynchronising` fires. Point chrony at a source the VMs can reach, such as the R640 or the bastion.
 
 ## Before you start
 
@@ -593,7 +585,7 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | 1.3 No affinity | No CVM | 2026-12-21 | Pass: 10 of 20 failed. Per pod since start 7 and 4 (11, 1 of them from 1.2); 5m increase read 10.77 | None | 10 of 20 errors, both pods hit |
 | 1.3b One connection | No CVM | 2026-12-21 | Pass: 0 errors in 5 runs of 20; every line printed 2 (connection reused, cookie sent) | None | No affinity needed while the connection is kept |
 | 1.4 ClientIP affinity | No CVM |  |  |  | Reverted by operator? |
-| 1.5 Fail over | No CVM | 2026-12-21 | Pass: every request 200, no stalls, while both original replicas were deleted one after the other | None | 0 failed requests. Operator pod showed 448 restarts in 6d18h: CPU overcommit on the host, see Known environment issues |
+| 1.5 Fail over | No CVM | 2026-12-21 | Pass: every request 200, no stalls, while both original replicas were deleted one after the other | None | 0 failed requests. Operator pod showed 448 restarts in 6d18h (leader election lost); KBS itself never restarted |
 | 1.7 Attest via 2 replicas | CVM |  |  |  |  |
 | N1 Pod delete | No CVM | 2026-12-21 | Pass: new pod Ready in 13 s. Old cookie refused with TokenNotFound; new pod attestation errors 1, auth requests 0 | None (13 s outage, under the 5 min `for`) | Recovery 13 s (08:14:42 delete to 08:14:55 Ready). First test on the reinstalled cluster |
 | N1b Container restart | No CVM | 2026-12-21 | Pass: after `kill 1` the restarted kbs container found the old session; attestation errors stayed 0 (TokenNotFound, session not attested) | None | Session kept: tmpfs emptyDir outlives the container, not the pod. First try void: port 18080 held by a leftover port-forward and $AUTH empty |
