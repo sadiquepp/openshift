@@ -431,6 +431,13 @@ On a three-node cluster every node is also a control-plane node, so drain only i
 
 ```bash
 N=$(oc get pod -n $NS -l app=kbs -o jsonpath='{.items[0].spec.nodeName}')
+oc adm cordon $N
+# kbs-client is a bare pod, so drain refuses to delete it; move it off the node first
+if [ "$(oc get pod kbs-client -n $NS -o jsonpath='{.spec.nodeName}')" = "$N" ]; then
+  oc delete pod kbs-client -n $NS
+  oc run kbs-client -n $NS --image=registry.access.redhat.com/ubi9/ubi --restart=Never -- sleep infinity
+  oc wait -n $NS --for=condition=Ready pod/kbs-client --timeout=120s
+fi
 date; oc adm drain $N --ignore-daemonsets --delete-emptydir-data --timeout=10m
 oc wait -n $NS --for=condition=Ready pod -l app=kbs --timeout=300s; date
 oc adm uncordon $N
