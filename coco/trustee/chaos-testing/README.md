@@ -586,7 +586,7 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | N4 KbsConfig delete | No CVM | 2026-12-21 | Pass: KbsConfig recreated from TrusteeConfig and KBS back on its own (new pod Ready within 27 s of the check). Finding: CHAOS\_MARKER lost; `KbsEnvVars` reset to `{"RUST_LOG":"debug"}` | None | Marker lost: hand-made KbsConfig settings (replicas, env, `kbsLocalCertCacheSpec`) must live in Git. Outage seconds not yet measured. Watch step fixed: `oc get -w` takes one type |
 | N5 Operator delete | No CVM | 2026-12-22 | Pass: 182 of 182 handshakes returned 200 (about 3 min) while the operator pod was deleted; operator back in 22 s | None | KBS does not depend on the operator at runtime. Matches the operator’s own leader-election restarts (7 by then), none of which touched KBS |
 | N6 Scale to 0 | No CVM | 2026-12-22 | Partial: `KbsDown` fired (Critical, Source User). Resolve after scale-back and delivery to a receiver not yet confirmed | KbsDown fired | Alert routed? Check with `amtool alert query` and the `alertmanager-main` receiver config |
-| N7 Node drain | No CVM |  |  |  | Outage seconds |
+| N7 Node drain | No CVM | 2026-12-22 | Pass: KBS moved from worker2 to worker3; new pod created 10:24:11Z, Ready 10:24:34Z. worker2 uncordoned | None | Outage about 23 s (one pod start). First drain blocked by the bare kbs-client pod on the same node; step updated to move it first. Operator moved too and restarted once after the move |
 | N8 Version mismatch | No CVM |  |  |  |  |
 | N9 Handshake flood | No CVM |  |  |  | Peak memory, p99 |
 | N10 Bad input | No CVM |  |  |  |  |
