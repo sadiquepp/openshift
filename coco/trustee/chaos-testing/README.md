@@ -604,7 +604,7 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | N6 Scale to 0 | No CVM | 2026-12-22 | Partial: `KbsDown` fired (Critical, Source User). Resolve after scale-back and delivery to a receiver not yet confirmed | KbsDown fired | Alert routed? Check with `amtool alert query` and the `alertmanager-main` receiver config |
 | N7 Node drain | No CVM | 2026-12-22 | Pass: KBS moved from worker2 to worker3; new pod created 10:24:11Z, Ready 10:24:34Z. worker2 uncordoned | None | Outage about 23 s (one pod start). First drain blocked by the bare kbs-client pod on the same node; step updated to move it first. Operator moved too and restarted once after the move |
 | N8 Version mismatch | No CVM | 2026-12-22 | Pass: request rejected with “KBS Client Protocol Version Mismatch: expect =0.4.0 while the request is 0.0.1” | KbsAuthErrors fired (Warning, Source User), cleared after about 10 min | KBS demands an exact protocol match (`=0.4.0`), so a guest-components and Trustee version skew fails every handshake. Alert cleared by itself after about 10 min |
-| N9 Handshake flood | No CVM |  |  |  | Peak memory, p99 |
+| N9 Handshake flood | No CVM | 2026-12-22 | Pass: 5000 of 5000 returned 200. Memory 6 Mi to 31 Mi, back to 7 Mi at 05:59:48 (about 5.5 min after the flood, when sessions expired); no restart | None | Peak 31 Mi (about 5 KB per session), CPU 101m; p99 3 ms. No memory request or limit on KBS. Expired sessions are removed, so a burst is bounded by the 5 min timeout, not unbounded |
 | N10 Bad input | No CVM |  |  |  |  |
 | C1 Baseline | CVM |  |  |  |  |
 | C2 KBS down at start | CVM |  |  |  | Self-recovered? |
