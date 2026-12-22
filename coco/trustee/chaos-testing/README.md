@@ -462,18 +462,34 @@ Pass if: the alert fired.
 
 Each handshake creates a session that KBS holds in memory until it expires. This checks what a burst does to the pod.
 
-```bash
-oc adm top pod -n $NS -l app=kbs
-oc exec -n $NS kbs-client -- bash -c 'seq 5000 | xargs -P 50 -I{} curl -s -o /dev/null -w "%{http_code}\n" \
-  -X POST http://kbs-service:8080/kbs/v0/auth -H "content-type: application/json" \
-  -d "{\"version\":\"0.4.0\",\"tee\":\"snp\",\"extra-params\":\"\"}" | sort | uniq -c'
-oc adm top pod -n $NS -l app=kbs
-oc get pod -n $NS -l app=kbs     # restarts?
-```
+1. Terminal 1: record the baseline and whether KBS has a memory limit:
 
-During and after, query `histogram_quantile(0.99, sum by (le) (rate(kbs_http_request_duration_seconds_bucket[1m])))` for p99 latency. Check memory again after 10 minutes, once sessions have expired.
+   ```bash
+   oc adm top pod -n $NS -l app=kbs
+   oc get deploy trustee-deployment -n $NS -o jsonpath='{..resources}{"\n"}'
+   ```
+2. Terminal 2: watch memory while the flood runs. Leave it running until step 4:
 
-Expected: all 5000 return 200; memory rises and falls back once sessions expire; no restart. Record whether the deployment sets a memory limit (`oc get deploy trustee-deployment -n $NS -o jsonpath='{..resources}'`).
+   ```bash
+   while true; do date +%T; oc adm top pod -n $NS -l app=kbs --no-headers; sleep 10; done
+   ```
+3. Terminal 1: send 5000 handshakes, 50 at a time. It prints a count per status code:
+
+   ```bash
+   oc exec -n $NS kbs-client -- bash -c 'seq 5000 | xargs -P 50 -I{} curl -s -o /dev/null -w "%{http_code}\n" \
+     -X POST http://kbs-service:8080/kbs/v0/auth -H "content-type: application/json" \
+     -d "{\"version\":\"0.4.0\",\"tee\":\"snp\",\"extra-params\":\"\"}" | sort | uniq -c'
+   ```
+4. Terminal 1, right after the flood and again 10 minutes later, once sessions have expired:
+
+   ```bash
+   oc adm top pod -n $NS -l app=kbs
+   oc get pod -n $NS -l app=kbs     # restarts?
+   ```
+
+During and after the flood, query `histogram_quantile(0.99, sum by (le) (rate(kbs_http_request_duration_seconds_bucket[1m])))` in Observe → Metrics for p99 latency. `oc adm top` refreshes about every 15–60 s, so terminal 2 shows the trend, not every spike.
+
+Expected: all 5000 return 200; memory rises and falls back once sessions expire; no restart. Record the memory limit from step 1.
 
 Pass if: no OOMKill or restart, and memory returns close to baseline. If memory keeps climbing, KBS has no protection against a handshake flood, and access to port 8080 should be limited to the namespaces that run confidential workloads.
 
