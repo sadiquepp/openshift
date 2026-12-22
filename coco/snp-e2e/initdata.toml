@@ -75,10 +75,10 @@ default UpdateRoutesRequest := true
 default WaitProcessRequest := true
 default WriteStreamRequest := true
 default CreateContainerRequest := true
-default ReadStreamRequest := true  # lab: allows oc logs; set false for production
+default ReadStreamRequest := true  # allows oc logs
 default CopyFileRequest := false
 default SetPolicyRequest := false
-default ExecProcessRequest := true  # lab: allows oc exec; set false for production
+default ExecProcessRequest := false
 CopyFileRequest if {
     print("CopyFileRequest: input =", input)
     allow_copy_file
@@ -114,10 +114,19 @@ allow_copy_file_path(path, regex_suffix) if {
     print("allow_copy_file_path: regex5 =", regex5)
     regex.match(regex5, path)
 }
+ExecProcessRequest if {
+    input_command = concat(" ", input.process.Args)
+    some allowed_command in policy_data.allowed_commands
+    input_command == allowed_command
+}
 check_directory_traversal(i_path) if {
     not regex.match("(^|/)\\.\\.($|/)", i_path)
 }
 policy_data := {
+    "allowed_commands": [
+        "curl -s http://localhost:8006/cdh/resource/default/attestation-status/status",
+        "nproc"
+    ],
     "common": {
         "cpath": "/run/kata-containers/shared/containers(?:/passthrough)?",
         "sfprefix": "^$(cpath)/(watchable/)?$(bundle-id)-[a-z0-9]{16}-"

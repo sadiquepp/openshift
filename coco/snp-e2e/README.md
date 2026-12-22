@@ -261,7 +261,18 @@ oc rollout status deploy/trustee-deployment -n $NS
 | `[image] authenticated_registry_credentials_uri = 'kbs:///default/registry-creds/regcred'` | Tells the Confidential Data Hub where to fetch the registry credentials. |
 | `[image] extra_root_certificates`, commented out | Placeholder for a private registry CA. See below. |
 
-`policy.rego` is the docs' version with `ReadStreamRequest` and `ExecProcessRequest` set to `true`. The 1.14 docs note that their sample policy blocks the `oc exec` that their own attestation check uses, and say to allow it while you verify. With `true`, `oc logs` and `oc exec` also work on hello-openshift. Set both back to `false` for production.
+`policy.rego` is the docs' version with two changes. The 1.14 docs note that their sample policy blocks the `oc exec` their own attestation check uses.
+
+| Rule | Setting | Effect |
+|---|---|---|
+| `ReadStreamRequest` | `true` | `oc logs` works |
+| `ExecProcessRequest` | `false`, plus an exact-command allowlist (`policy_data.allowed_commands`) | Only the two commands in step 11 can be exec'd: `curl -s http://localhost:8006/cdh/resource/default/attestation-status/status` and `nproc`. |
+
+The allowlist is the pattern from the reference initdata used on OCP 4.20.10 with OSC 1.11.0. The command must match exactly, arguments joined by single spaces: dropping `-s` or using `127.0.0.1` instead of `localhost` is refused. A shell, or a `curl` for `registry-creds`, is also refused. That last refusal is deliberate: the workload can't read the registry login through exec.
+
+To allow another command, add it to `allowed_commands`, then re-encode and re-run step 10.
+
+Don't generate this file with an unquoted shell heredoc (`cat <<EOF`). The docs' CopyFile rule contains `$(sfprefix)`, `$(cpath)` and `$(bundle-id)`, which the shell would run as commands. Use `<<'EOF'`, or edit the file directly.
 
 **Registry CA (only for a self-signed or private-CA registry).** The VM does not use the host's CA bundle or the cluster's `additionalTrustedCA`. To trust a private registry CA, uncomment `extra_root_certificates` in `cdh.toml` and replace `<registry_ca_certificate>` with the body of `registry-ca.pem`. For more than one CA, add another `"""..."""` entry, separated by a comma.
 - Supply the CA that **signed** the registry certificate, not the server certificate.
@@ -335,6 +346,7 @@ oc get pod ocp-cc-pod -n coco-e2e -o jsonpath='{.spec.runtimeClassName}{" "}{.sp
 ```
 Fetch a secret through the CVM's Confidential Data Hub:
 ```bash
+# Type these exactly: the policy allows only these two exact commands
 oc exec -n coco-e2e ocp-cc-pod -- curl -s http://localhost:8006/cdh/resource/default/attestation-status/status
 # expected: success
 oc exec -n coco-e2e ocp-cc-pod -- nproc       # the vCPU count to give veritas
@@ -405,7 +417,8 @@ After step 12 passes, the CVM tests in the [chaos runbook](https://github.com/sa
 |---|---|
 | `kata-cc` runtime class missing | No node has `amd.feature.node.kubernetes.io/snp=true` (step 4), or the KataConfig is still in progress. |
 | Pod stuck in `ContainerCreating`, QEMU killed | The memory limit is below the VM RAM. SNP pins all VM memory at launch, so keep `limits.memory` ≥ `default_memory` + 512 Mi. Set CPU and memory requests equal to their limits (Guaranteed QoS), or the OOM killer can choose QEMU under node pressure. The evidence is in the node's kernel log. |
-| `oc exec` or `oc logs` refused by policy | `ExecProcessRequest` or `ReadStreamRequest` is `false` in `policy.rego`. |
+| `oc exec` refused by policy | The command is not in `allowed_commands`, or differs by even one argument. Copy it exactly from step 11. |
+| `oc logs` refused by policy | `ReadStreamRequest` is `false` in `policy.rego`. |
 | CDH `curl` hangs or fails; KBS log shows nothing | The CVM can't reach KBS. Check the URL and port in `initdata.toml`, and run the HTTP check from step 2. With HTTPS, the certificate SANs must match the hostname in initdata, or TLS fails silently inside the VM. |
 | KBS log shows attestation failing | Reference values don't match: re-run veritas for the exact OCP version, vCPU count and current `initdata.toml`. Or the VCEK is unavailable (no access to AMD KDS and nothing pre-staged). |
 | `Failed to decode attestation token` | KBS restarted under the Permissive profile, which uses an ephemeral signing key. Recreate the pod. For production, set `attestationTokenVerificationSpec`. |
@@ -419,7 +432,7 @@ Collect data for a support case with `must-gather`. Both OSC and Trustee support
 
 - Run Trustee in a separate trusted cluster, with `profileType: Restricted`, `httpsSpec.tlsSecretName` and `attestationTokenVerificationSpec.tlsSecretName`. The token key then survives KBS restarts. The docs' `openssl` commands make a certificate whose SAN is `kbs-route-trustee-operator-system.<apps domain>`.
 - In initdata, use `https://<route host>` and put the KBS certificate back as `cert` in `aa.toml` and `kbs_cert` in `cdh.toml`.
-- Set `ReadStreamRequest` and `ExecProcessRequest` back to `false`. Re-encode initdata and re-run veritas.
+- Empty `allowed_commands`, or keep only what operations really need, and decide whether `ReadStreamRequest` (logs) should stay `true`. Re-encode initdata and re-run veritas.
 - Replace the allow-all resource policy so that a resource is released only after attestation succeeds.
 
 ## Sources
