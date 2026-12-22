@@ -414,7 +414,12 @@ Pass if: no failed requests.
 oc patch kbsconfig $KC -n $NS --type merge -p '{"spec":{"KbsDeploymentSpec":{"replicas":0}}}'
 ```
 
-Watch Observe → Alerting for 6 minutes, then scale back to 1.
+Watch Observe → Alerting for 6 minutes (clear the Source: Platform filter to see `KbsDown`). Once it is Firing, scale back to 1 and wait for KBS to be Ready:
+
+```bash
+oc patch kbsconfig $KC -n $NS --type merge -p '{"spec":{"KbsDeploymentSpec":{"replicas":1}}}'
+oc rollout status deploy/trustee-deployment -n $NS
+```
 
 Expected: `KbsDown` moves to Pending, then Firing after 5 minutes, and resolves after you scale back.
 
