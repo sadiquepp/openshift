@@ -573,7 +573,7 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | N3 Auth secret delete | No CVM | 2026-12-21 | Pass: `trusteeconfig-auth-secret` recreated within 30 s with a new key pair (hash 1abbbc8a… to c7866973…) | None | Key changed. KBS did not roll (no new ReplicaSet; the secret is not in the `secret-versions` annotation), so the running KBS likely keeps the old public key until its next rollout. To rotate on purpose, edit the secret and run `oc rollout restart` |
 | N4 KbsConfig delete | No CVM | 2026-12-21 | Pass: KbsConfig recreated from TrusteeConfig and KBS back on its own (new pod Ready within 27 s of the check). Finding: CHAOS\_MARKER lost; `KbsEnvVars` reset to `{"RUST_LOG":"debug"}` | None | Marker lost: hand-made KbsConfig settings (replicas, env, `kbsLocalCertCacheSpec`) must live in Git. Outage seconds not yet measured. Watch step fixed: `oc get -w` takes one type |
 | N5 Operator delete | No CVM | 2026-12-22 | Pass: 182 of 182 handshakes returned 200 (about 3 min) while the operator pod was deleted; operator back in 22 s | None | KBS does not depend on the operator at runtime. Matches the operator’s own leader-election restarts (7 by then), none of which touched KBS |
-| N6 Scale to 0 | No CVM |  |  |  | Alert routed? |
+| N6 Scale to 0 | No CVM | 2026-12-22 | Partial: `KbsDown` fired (Critical, Source User). Resolve after scale-back and delivery to a receiver not yet confirmed | KbsDown fired | Alert routed? Check with `amtool alert query` and the `alertmanager-main` receiver config |
 | N7 Node drain | No CVM |  |  |  | Outage seconds |
 | N8 Version mismatch | No CVM |  |  |  |  |
 | N9 Handshake flood | No CVM |  |  |  | Peak memory, p99 |
