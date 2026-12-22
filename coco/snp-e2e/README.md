@@ -268,7 +268,7 @@ oc rollout status deploy/trustee-deployment -n $NS
 - A self-signed registry certificate that has `CA:true` is rejected with `CaUsedAsEndEntity`. The guest uses rustls, which does not accept a CA certificate presented as the server's own certificate.
 - Leave the block commented out for registries with a public CA. A malformed entry can break every pull.
 
-The CA becomes part of the initdata measurement, so re-run step 10 after adding it. This key comes from upstream guest-components (`image-rs`); the Red Hat docs don't mention it. Check that the guest in OSC 1.14 accepts it: pull from the private-CA registry in step 12 and look for TLS errors.
+The CA becomes part of the initdata measurement, so re-run step 10 after adding it. This key comes from upstream guest-components (`image-rs`); the Red Hat docs don't mention it. It has been tested and works on OCP 4.20 with an earlier OSC release. On OSC 1.14, step 12 confirms it: a pull from the private-CA registry with no TLS errors.
 
 Check that the file still parses:
 ```bash
