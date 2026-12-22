@@ -1,0 +1,12 @@
+# Creating this reboots every node in the selected pool.
+apiVersion: kataconfiguration.openshift.io/v1
+kind: KataConfig
+metadata:
+  name: example-kataconfig
+spec:
+  enablePeerPods: false
+  checkNodeEligibility: true
+  logLevel: info
+#  kataConfigPoolSelector:
+#    matchLabels:
+#      <label_key>: '<label_value>'

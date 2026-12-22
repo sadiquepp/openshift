@@ -1,0 +1,48 @@
+# hello-openshift from a PRIVATE registry. There is deliberately no
+# imagePullSecrets: the confidential VM pulls the image itself, with the
+# credentials it gets from Trustee after attestation.
+# Replace <initdata_string> and <registry>/<namespace>.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hello-openshift
+  namespace: coco-e2e
+  labels:
+    app: hello-openshift
+  annotations:
+    io.katacontainers.config.hypervisor.cc_init_data: <initdata_string>
+    io.katacontainers.config.hypervisor.default_memory: "2048"
+spec:
+  runtimeClassName: kata-cc
+  containers:
+  - name: hello-openshift
+    image: <registry>/<namespace>/hello-openshift:latest
+    ports:
+    - containerPort: 8080
+    resources:
+      requests:
+        cpu: "1"
+        memory: "2560Mi"
+      limits:
+        cpu: "1"
+        memory: "2560Mi"
+    securityContext:
+      privileged: false
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      seccompProfile:
+        type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hello-openshift
+  namespace: coco-e2e
+spec:
+  selector:
+    app: hello-openshift
+  ports:
+  - port: 8080
+    targetPort: 8080

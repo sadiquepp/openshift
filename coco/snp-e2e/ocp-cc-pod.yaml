@@ -1,0 +1,31 @@
+# Attestation check pod: a public UBI image, so it needs no registry credentials.
+# Replace <initdata_string> with the contents of initdata.txt.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ocp-cc-pod
+  namespace: coco-e2e
+  labels:
+    app: ocp-cc-pod
+  annotations:
+    io.katacontainers.config.hypervisor.cc_init_data: <initdata_string>
+    io.katacontainers.config.hypervisor.default_memory: "2048"
+spec:
+  runtimeClassName: kata-cc
+  containers:
+  - name: ocp-cc-pod
+    image: registry.access.redhat.com/ubi9/ubi:latest
+    command:
+    - sleep
+    - "36000"
+    resources:
+      requests:
+        cpu: "1"
+        memory: "2560Mi"
+      limits:
+        cpu: "1"
+        memory: "2560Mi"
+    securityContext:
+      privileged: false
+      seccompProfile:
+        type: RuntimeDefault

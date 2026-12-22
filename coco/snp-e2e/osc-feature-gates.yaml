@@ -1,0 +1,9 @@
+# Turns on confidential containers. Nothing else (no layered image ConfigMap)
+# is needed from OSC 1.13 onwards.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: osc-feature-gates
+  namespace: openshift-sandboxed-containers-operator
+data:
+  confidential: "true"
