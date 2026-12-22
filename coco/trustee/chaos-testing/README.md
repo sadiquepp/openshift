@@ -605,7 +605,7 @@ Fill in one row per run. Put the observed time, counter change or alert in Resul
 | N7 Node drain | No CVM | 2026-12-22 | Pass: KBS moved from worker2 to worker3; new pod created 10:24:11Z, Ready 10:24:34Z. worker2 uncordoned | None | Outage about 23 s (one pod start). First drain blocked by the bare kbs-client pod on the same node; step updated to move it first. Operator moved too and restarted once after the move |
 | N8 Version mismatch | No CVM | 2026-12-22 | Pass: request rejected with “KBS Client Protocol Version Mismatch: expect =0.4.0 while the request is 0.0.1” | KbsAuthErrors fired (Warning, Source User), cleared after about 10 min | KBS demands an exact protocol match (`=0.4.0`), so a guest-components and Trustee version skew fails every handshake. Alert cleared by itself after about 10 min |
 | N9 Handshake flood | No CVM | 2026-12-22 | Pass: 5000 of 5000 returned 200. Memory 6 Mi to 31 Mi, back to 7 Mi at 05:59:48 (about 5.5 min after the flood, when sessions expired); no restart | None | Peak 31 Mi (about 5 KB per session), CPU 101m; p99 3 ms. No memory request or limit on KBS. Expired sessions are removed, so a burst is bounded by the 5 min timeout, not unbounded |
-| N10 Bad input | No CVM |  |  |  |  |
+| N10 Bad input | No CVM | 2026-12-22 | Pass: not JSON 401, empty JSON 401, resource without cookie 401, 5 MB body 413. No 5xx, no secret returned, no restart | None | KBS answers malformed handshakes with 401, not 400. The body size limit sits below 5 MB |
 | C1 Baseline | CVM |  |  |  |  |
 | C2 KBS down at start | CVM |  |  |  | Self-recovered? |
 | C3 Restart mid-attest | CVM |  |  |  | Guest retried? |
